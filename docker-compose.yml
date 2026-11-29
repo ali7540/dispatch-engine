@@ -1,0 +1,37 @@
+# Local development infrastructure. App processes (api, worker, web) run on the host with `make dev`.
+# POSTGIS_IMAGE is chosen by the Makefile from your CPU (arm64 → multi-arch image). See ADR-0003.
+name: dispatch-engine
+
+services:
+  postgres:
+    image: ${POSTGIS_IMAGE:-postgis/postgis:17-3.5}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dispatch_owner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-owner}
+      POSTGRES_DB: ${POSTGRES_DB:-dispatch_dev}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-change-me-app}
+      DB_COPILOT_RO_PASSWORD: ${DB_COPILOT_RO_PASSWORD:-change-me-ro}
+    ports: ['5432:5432']
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports: ['6379:6379']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
+  redisdata:

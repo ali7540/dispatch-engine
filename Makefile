@@ -1,0 +1,79 @@
+# Dispatch Engine — every developer command lives here (AGENTS.md §3).
+# Usage: make <target>. Run `make help` to list targets.
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+export POSTGIS_IMAGE := $(shell ./infra/scripts/postgis-image.sh 2>/dev/null || echo postgis/postgis:17-3.5)
+TEST_COMPOSE := docker compose -f docker-compose.test.yml
+SERVER := npm run --workspace @de/server
+
+.PHONY: help setup up down logs migrate seed dev dev-api dev-worker lint typecheck test test-unit test-int \
+        test-up test-down test-db-reset check test-e2e test-ml sim compare loadtest eval ml-export ml-train-eta \
+        ml-train-demand ml-eval seed-eval sim-history
+
+help: ## List targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+setup: ## Install deps, create .env from example
+	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example — edit secrets before production use")
+	npm install
+	@echo "PostGIS image for this machine: $(POSTGIS_IMAGE)"
+
+up: ## Start dev postgres + redis
+	docker compose up -d --wait
+
+down: ## Stop dev containers (data kept in volumes)
+	docker compose down
+
+logs: ## Tail container logs
+	docker compose logs -f
+
+migrate: ## Apply DB migrations to the dev DB
+	$(SERVER) migrate
+
+seed: ## Seed the demo city into the dev DB (deterministic)
+	$(SERVER) seed
+
+dev: ## Run api + worker with watch mode (web added in Phase 3)
+	npx concurrently -n api,worker -c blue,magenta "$(MAKE) dev-api" "$(MAKE) dev-worker"
+
+dev-api: ## Run only the API
+	$(SERVER) dev:api
+
+dev-worker: ## Run only the worker
+	$(SERVER) dev:worker
+
+lint: ## ESLint + Prettier check
+	npm run lint
+
+typecheck: ## TypeScript checks for all workspaces
+	npm run typecheck
+
+test-up: ## Start throwaway test postgres (5433) + redis (6380)
+	$(TEST_COMPOSE) up -d --wait
+
+test-down: ## Stop test containers (data is in-memory)
+	$(TEST_COMPOSE) down
+
+test-db-reset: test-down test-up ## Recreate the test DB from scratch
+
+test-unit: ## Unit tests only (no containers needed)
+	npm run test:unit
+
+test-int: test-up ## Integration tests against the test containers
+	npm run test:int
+
+test: test-up ## Unit + integration tests
+	npm run test
+
+check: lint typecheck test ## Everything that must be green before a commit
+
+# ---- Later phases (implemented in the task shown) ----
+test-e2e: ; @echo "not implemented yet (T29)"
+test-ml: ; @echo "not implemented yet (T30)"
+sim: ; @echo "not implemented yet (T22)"
+compare: ; @echo "not implemented yet (T20)"
+sim-history: ; @echo "not implemented yet (T31)"
+loadtest: ; @echo "not implemented yet (T35)"
+eval: ; @echo "not implemented yet (T34)"
+seed-eval: ; @echo "not implemented yet (T33)"
+ml-export ml-train-eta ml-train-demand ml-eval: ; @echo "not implemented yet (T31/T32)"

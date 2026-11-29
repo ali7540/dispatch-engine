@@ -1,0 +1,16 @@
+# ML service (FastAPI). Implemented in Phase 4 (T30+). Placeholder so tooling config exists from T01.
+[project]
+name = "dispatch-ml"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
