@@ -1,0 +1,508 @@
+# TASKS
+
+Rules: one task per session, one commit per task (`T<NN>: summary`). Run `/start-task T<NN>` first and `/finish-task T<NN>` last. Tick `[x]` only with evidence for **every** acceptance criterion (AC). 👤 = needs the human (accounts, keys, machine setup, verification). **R<N>** = review checkpoint: stop and bring the repo for review.
+
+Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
+**If behind schedule, cut in this order:** T32 (demand) → T21 (batching) → T28 config page → T34 UI polish (keep the eval). Never cut tests, invariants, R-checkpoints or T36.
+
+---
+
+## Phase A: Foundation
+
+### T01: 👤 Bootstrap monorepo and local infra
+- [ ] Done
+- **Depends on:** —
+- **Read:** AGENTS.md §2–3, §7 · ARCHITECTURE §3.1, §4 · ADR-0001, ADR-0003 · TESTING §2
+- **Build:**
+  - 👤 Human first: install Node 26 LTS (nvm), Docker Desktop, Python 3.12, Git; `git init`; tell the agent the machine architecture (`uname -m`).
+  - Root `package.json` with npm workspaces (`apps/*`, `packages/*`), `.nvmrc` (26), root `tsconfig.base.json` (strict flags from coding-style), ESLint (flat config) + Prettier, `.gitignore`, `.editorconfig`.
+  - Empty workspace packages: `apps/server`, `apps/web`, `apps/simulator`, `packages/shared` (each with `package.json`, `tsconfig.json`, `src/index.ts`).
+  - `services/ml`: `pyproject.toml` (ruff, mypy, pytest config), `app/__init__.py`, `requirements.txt` placeholder.
+  - `docker-compose.yml` (postgis 17-3.5 image per ADR-0003 arch note, redis 7+) with healthchecks + named volumes; `docker-compose.test.yml` (ports 5433/6380, tmpfs).
+  - `Makefile` with every target from AGENTS.md §3 (targets that belong to later tasks print `not implemented yet (Txx)` and exit 0).
+  - Pin exact versions with `npm view <pkg> version` at install time; record them in PROGRESS → Environment facts.
+- **Acceptance criteria:**
+  - AC1 `make setup` on a clean clone installs everything without errors (paste output tail).
+  - AC2 `make up` starts postgres + redis; `docker compose ps` shows both healthy; `psql` `SELECT postgis_full_version();` works (paste).
+  - AC3 `make lint` and `make typecheck` pass on the empty workspaces.
+  - AC4 `make test` runs (0 tests is OK) against the test compose file and exits 0.
+  - AC5 PROGRESS.md Environment facts lists Node, npm, Docker, image tags, arch, and pinned versions of TypeScript/ESLint/Prettier/Vitest.
+
+### T02: Server skeleton (settings, logger, errors, DI, health, metrics)
+- [ ] Done
+- **Depends on:** T01
+- **Read:** .claude/rules/backend.md, security.md · ARCHITECTURE §4.1 · API §1.2, §2 · TESTING §2–3
+- **Build:** `config/settings.ts` (Zod env schema covering every var in `.env.example`, test-resource guard, `redacted()`); pino logger with request id; `lib/errors.ts` (`AppError`, codes from shared); `lib/clock.ts`, `lib/rng.ts`, `lib/ids.ts` (uuidv7); `buildApp(deps)` with helmet, CORS allow-list, body limits, request-id, Zod validation middleware, central error handler; `/healthz`, `/readyz`, `/metrics` (prom-client, token-protected outside dev); `entrypoints/api.ts` with graceful shutdown; `test/helpers/deps.ts`.
+- **Acceptance criteria:**
+  - AC1 Unit test `settings > refuses non-test DB when NODE_ENV=test` and `> refuses Redis not on db 15` pass.
+  - AC2 Unit test `settings > fails fast when JWT_SECRET < 32 bytes`.
+  - AC3 Integration tests: `/healthz` 200; `/readyz` 200 with test deps and 503 when Redis client is closed; unknown route → 404 envelope; thrown `AppError` → correct status + envelope + `x-request-id` header.
+  - AC4 `rg "process\.env" apps/server/src` shows only `config/settings.ts`.
+  - AC5 `/metrics` returns Prometheus text in dev and 401 without token when `NODE_ENV=production` (test).
+
+### T03: Shared contracts package
+- [ ] Done
+- **Depends on:** T01
+- **Read:** API.md (all) · DB_SCHEMA §2 · DISPATCH_ENGINE §2
+- **Build:** `packages/shared`: `enums.ts` (roles, order/offer/rider statuses, strategies, reasons), `errors.ts` (codes + HTTP map from API §1.3), `schemas/*.ts` for every request/response in API.md, `events.ts` (socket event names + payload schemas + outbox event types), `geo.ts` types. Built as ESM with type exports, consumed by server and web.
+- **Acceptance criteria:**
+  - AC1 Unit tests parse every JSON example in API.md (copied into `test/fixtures/api-examples.ts`) with the matching schema.
+  - AC2 Schemas use `.strict()`; a test proves unknown keys are rejected for `CreateOrderRequest`.
+  - AC3 Error code list in `errors.ts` equals API.md table (test compares to a fixture list).
+  - AC4 `apps/server` and `apps/web` both import from `@de/shared` and typecheck.
+
+### T04: Database migrations v1, roles, seed demo city
+- [ ] Done
+- **Depends on:** T02, T03
+- **Read:** DB_SCHEMA (all) · SIMULATOR §1 · .claude/rules/backend.md (Data & transactions)
+- **Build:** migration runner (Kysely `Migrator` with SQL files), `0001_init.sql` (extensions, enums, all tables + indexes in DB_SCHEMA §3 except copilot views), `infra/postgres/init/01-roles.sh` (creates roles from env passwords) + `0002_grants.sql` (grants only, no passwords), generated Kysely types (`kysely-codegen` or hand-written + test), `make migrate`, `make test-db-reset`. Seed (`make seed`, deterministic seed 1): 12 zones, 300 restaurants with menus, 2,000 riders (`is_simulated`), 50 customers, 2 ops users, demo accounts `customer1@demo.local`, `restaurant1@demo.local` (owns restaurant 1), `rider1@demo.local`, `ops1@demo.local` (password from `SEED_PASSWORD`).
+- **Acceptance criteria:**
+  - AC1 `make migrate` on an empty DB succeeds; running it twice is a no-op.
+  - AC2 Integration test `schema > partial unique index allows only one PENDING offer per order` (INV-1 backstop) and `> per rider` (INV-2 backstop).
+  - AC3 Integration test `roles > dispatch_app cannot CREATE TABLE`.
+  - AC4 `make seed` twice produces identical counts and ids (seeded RNG) (paste counts query).
+  - AC5 `EXPLAIN` for "restaurants within 7 km sorted by distance" uses the GIST index (paste plan).
+  - AC6 DB_SCHEMA.md change log updated with migration ids.
+
+### T05: 👤 CI pipeline
+- [ ] Done
+- **Depends on:** T02
+- **Read:** TESTING §8 · security.md (Dependencies)
+- **Build:** `.github/workflows/ci.yml`: lint+typecheck, unit, integration (postgis + redis service containers on test ports), ml (pytest, when present), audit (`npm audit --omit=dev --audit-level=high`). Cache npm. 👤 Human creates the GitHub repo and pushes.
+- **Acceptance criteria:**
+  - AC1 Workflow runs green on GitHub (👤 paste run URL).
+  - AC2 A deliberately failing unit test on a throwaway branch makes CI fail (👤 screenshot or run URL), then the branch is deleted.
+  - AC3 Coverage threshold for `apps/server/src/domain/**` configured at 90% lines (enforced once domain code exists; config present now).
+
+### T06: Auth: register/login/refresh/logout, RBAC, rate limiting
+- [ ] Done
+- **Depends on:** T04
+- **Read:** API §1.1, §1.6, §3 · ADR-0006 · security.md (AuthN/AuthZ, Abuse controls) · DB_SCHEMA users, refresh_tokens
+- **Build:** `modules/auth` (argon2id, jose, refresh rotation + family revocation, cookie settings), `requireAuth`, `requireRole`, Redis sliding-window rate limiter middleware keyed by user id (or IP+email for auth), `/me`.
+- **Acceptance criteria:**
+  - AC1 Integration tests: register → 201 + cookie; duplicate email → 409; login wrong password → 401 (same message as unknown email); `/me` with token → 200; without → 401.
+  - AC2 `auth > refresh rotates token and old token reuse revokes family` passes.
+  - AC3 `auth > concurrent refresh with same token: exactly one succeeds` passes.
+  - AC4 `rbac > rider token on ops route → 403` (table-driven test covering every role × a sample route per role).
+  - AC5 `rate-limit > 6th login per email within a minute → 429 with Retry-After` and `> limits are per user id` (two users don't share a bucket).
+  - AC6 Password hash never appears in any response (test scans response bodies).
+
+### R1: Review checkpoint (T01–T06)
+- [ ] Done
+- Run `/prepare-checkpoint R1`; human brings repo for review → `reports/REVIEW_T01-T06.md`; High findings become tasks before T07.
+
+---
+
+## Phase B: Orders and riders
+
+### T07: Restaurants and menu APIs
+- [ ] Done
+- **Depends on:** T06
+- **Read:** API §4 · DB_SCHEMA restaurants, menu_items · security.md (ownership)
+- **Build:** `modules/restaurants`: list near point (PostGIS `ST_DWithin` + KNN), detail with menu, owner settings, menu item updates; restaurant users see only their own.
+- **Acceptance criteria:**
+  - AC1 `restaurants > list returns only open restaurants within 7 km ordered by distance` (fixture with known distances).
+  - AC2 `restaurants > owner cannot update another restaurant's menu item → 404`.
+  - AC3 Validation tests for prepSec range and pricePaise range.
+  - AC4 API.md matches implementation (no drift; mention in evidence).
+
+### T08: Order and offer domain (pure): state machines + pricing
+- [ ] Done
+- **Depends on:** T03
+- **Read:** DISPATCH_ENGINE §2, §12 · dispatch-safety.md · coding-style.md
+- **Build:** `domain/order-state.ts`, `domain/offer-state.ts`, `domain/rider-state.ts` (transition functions returning next state + side-effect descriptors), `domain/pricing.ts`, `domain/geo.ts` (haversine, bbox, geofence).
+- **Acceptance criteria:**
+  - AC1 Table-driven test covers **every** (state, action) pair: allowed → expected next state; disallowed → `InvalidTransition` with reason (prints the matrix size in the test name).
+  - AC2 `invariant: INV-7` unit tests: pickedUp fails without food ready / outside 150 m; delivered fails outside 200 m.
+  - AC3 Pricing tests with hand-computed fixtures (2 km, 5 km, cap), all integers.
+  - AC4 Domain coverage ≥ 90% lines; ESLint import rule proves `domain/**` imports nothing from db/redis/modules.
+
+### T09: Order placement with idempotency
+- [ ] Done
+- **Depends on:** T07, T08
+- **Read:** API §1.4, §5 · DB_SCHEMA orders, order_items, idempotency_keys, order_events · backend.md
+- **Build:** `lib/idempotency.ts` middleware (in-progress marker, replay, mismatch 422), `POST /orders` (server-side prices, zone lookup, closed/unavailable checks, outbox `order.placed`), `GET /orders`, `GET /orders/:id` (role-filtered fields).
+- **Acceptance criteria:**
+  - AC1 `invariant: INV-8 orders > create computes totals server-side; client-sent prices are rejected (strict schema)`.
+  - AC2 `idempotency > same key same body → same response with Idempotent-Replayed header`; `> same key different body → 422`; `> 10 parallel identical requests create exactly one order`.
+  - AC3 `orders > outbox row order.placed written in same transaction` (simulate failure after insert → no order and no event).
+  - AC4 `orders > restaurant view hides exact drop coordinates`; `> other customer gets 404`.
+  - AC5 OUT_OF_SERVICE_AREA, RESTAURANT_CLOSED, ITEM_UNAVAILABLE each tested.
+
+### T10: Restaurant lifecycle actions
+- [ ] Done
+- **Depends on:** T09
+- **Read:** DISPATCH_ENGINE §2.1, §3 · API §5 (accept/reject/prep-time/ready/cancel)
+- **Build:** accept (sets prep_sec, ready_at_estimate, dispatch_at, promised_at), reject, prep-time change, mark ready, cancel rules per role; conditional updates with `version`; outbox events. Dispatch scheduling hook is an interface (`DispatchScheduler`) implemented in T15 (no-op fake for now).
+- **Acceptance criteria:**
+  - AC1 Each action has integration tests: happy, wrong owner (404), wrong state (409 INVALID_TRANSITION with details).
+  - AC2 `orders > concurrent accept and cancel → exactly one wins, version increments once`.
+  - AC3 `dispatch_at` computed per DISPATCH_ENGINE §3 (unit test with fixed clock).
+  - AC4 `invariant: INV-4` every transition writes exactly one `order_events` row in the same transaction (test counts rows and checks rollback leaves none).
+
+### T11: Outbox relay and stream consumer framework
+- [ ] Done
+- **Depends on:** T10
+- **Read:** ADR-0004 · backend.md (Jobs & streams) · DB_SCHEMA order_events, Redis keys
+- **Build:** `entrypoints/worker.ts` + `buildWorker(deps)`; `outbox-relay` (poll unpublished, XADD, mark published, batch 500); consumer framework (groups, XREADGROUP, ack after success, retries with count, DLQ after 5, `event_id` dedupe key); graceful shutdown.
+- **Acceptance criteria:**
+  - AC1 `outbox > relay publishes each event exactly once to the right stream and sets published_at`.
+  - AC2 `consumer > same event delivered twice is processed once` (dedupe).
+  - AC3 `consumer > handler throwing 5 times moves message to DLQ`.
+  - AC4 `outbox > relay crash after XADD before marking published → event re-published, consumer still processes once`.
+  - AC5 Worker shuts down cleanly on SIGTERM in < 5 s (test or scripted check).
+
+### T12: Rider shifts, location ingestion, live state
+- [ ] Done
+- **Depends on:** T08, T11
+- **Read:** DISPATCH_ENGINE §2.3, §10 · API §6 (shift, location) · DB_SCHEMA riders, rider_shifts, rider_location_history, Redis keys · dispatch-safety.md (Location ingestion)
+- **Build:** `domain/location-validation.ts`; shift start/end; `POST /rider/location` + batch; MULTI update (GEOADD + HSET + XADD MAXLEN); history sampler consumer (≥ 30 s per rider); `riders.live_status` mirror.
+- **Acceptance criteria:**
+  - AC1 Unit tests for every rejection reason in DISPATCH_ENGINE §10 + boundary values.
+  - AC2 `location > accepted ping updates GEO + hash in the test Redis` (asserts on the same Redis DB 15 keys).
+  - AC3 `location > rejected ping does not change GEO position` and increments metric.
+  - AC4 `location > >1 ping/s per rider → 429`; batch endpoint validates in order.
+  - AC5 `history > sampler stores at most one row per rider per 30 s`.
+  - AC6 `shift > cannot end shift with active orders`; `> one open shift per rider` (DB index).
+
+### R2: Review checkpoint (T07–T12)
+- [ ] Done
+- `/prepare-checkpoint R2` → `reports/REVIEW_T07-T12.md`.
+
+---
+
+## Phase C: Dispatch core
+
+### T13: Dispatch domain (pure): candidates, scoring, timing, explanation
+- [ ] Done
+- **Depends on:** T08
+- **Read:** DISPATCH_ENGINE §3–6, §13–14 · dispatch-safety.md
+- **Build:** `domain/dispatch/{config,timing,candidates,scoring,strategies,explain}.ts`: filterCandidates, heuristic ETA, acceptance heuristic, NEAREST + SMART cost functions with term breakdown, tie-break, top-10 explanation record.
+- **Acceptance criteria:**
+  - AC1 Fixture world test reproduces **exactly** the Order A table in `evals/copilot/eval-world.md` (costs 201/400/405, ranking R2, R3, R1).
+  - AC2 `invariant: INV-6` stale riders never returned by filterCandidates.
+  - AC3 Tie-break test (equal cost → lower gps age → lower id).
+  - AC4 NEAREST ranks purely by distance (fixture).
+  - AC5 Property-style test (seeded, 1,000 random worlds): output deterministic for same input; cost is finite; ranking is a permutation of candidates.
+
+### T14: Redis Lua scripts and live-state rebuild
+- [ ] Done
+- **Depends on:** T12
+- **Read:** DISPATCH_ENGINE §2.3, §8–9 · ADR-0005 · backend.md (Redis)
+- **Build:** `reserve-rider.lua`, `release-rider.lua` (only if offer id matches), `confirm-rider.lua` (RESERVED→BUSY, active+1), `complete-task.lua` (active−1, BUSY→IDLE at 0); typed wrappers; `rebuildRiderState()` from Postgres.
+- **Acceptance criteria:**
+  - AC1 `invariant: INV-2` 50 parallel reserve calls for one IDLE rider → exactly 1 success.
+  - AC2 `lua > release with wrong offer id is a no-op`.
+  - AC3 `lua > reservation key expires after TTL and rider becomes reservable`.
+  - AC4 `rebuild > flushing Redis then rebuildRiderState restores status/active counts matching Postgres`.
+
+### T15: Dispatch orchestration: trigger, search, offer, decision record
+- [ ] Done
+- **Depends on:** T10, T13, T14
+- **Read:** DISPATCH_ENGINE §3–5, §8 · ARCHITECTURE §2.1 · DB_SCHEMA offers, dispatch_decisions, dispatch_config
+- **Build:** `DispatchScheduler` real implementation (BullMQ `dispatch-trigger`, versioned job ids, reschedule on prep change); `DispatchService.startDispatch` (ACCEPTED→DISPATCHING, radius ladder GEOSEARCH, load hashes, score via domain, reserve, insert offer + decision + outbox in one tx, schedule `offer-expiry`); `dispatch_config` read with 10 s cache; socket emit via outbox consumer (stub until T18).
+- **Acceptance criteria:**
+  - AC1 `dispatch > order accepted with ready in 20 min triggers dispatch at dispatch_at (SMART) and immediately (NEAREST)` (fake clock / BullMQ delay asserted).
+  - AC2 `invariant: INV-9` every offer has a decision row with weights, model versions and ≤ 10 candidates.
+  - AC3 `invariant: INV-1` two concurrent startDispatch for the same order → one PENDING offer.
+  - AC4 `dispatch > two orders racing for one idle rider → rider gets one offer, other order offers next rider` (DEMO-3).
+  - AC5 Decision latency metric recorded; integration test asserts p95 < 150 ms for 1,000 riders in fixture (record value).
+
+### T16: Offer accept, decline, expiry, re-dispatch, UNASSIGNABLE
+- [ ] Done
+- **Depends on:** T15
+- **Read:** DISPATCH_ENGINE §2.2, §8 · API §6 offers · dispatch-safety INV-5
+- **Build:** `GET /rider/offers/current`, accept (idempotent, time check, tx offer+order, confirm Lua, outbox), decline (release, exclude, next), `offer-expiry` processor (no-op if not pending), attempts + radius ladder, UNASSIGNABLE + alert + auto-retry job, `POST /ops/orders/:id/retry-dispatch`.
+- **Acceptance criteria:**
+  - AC1 `invariant: INV-5` accept after expires_at → 410 even before expiry job runs; accept twice with same key → same response; different rider → 403/404.
+  - AC2 `offers > 10 parallel accepts of one offer → exactly one ASSIGNED`.
+  - AC3 `offers > decline → next candidate offered and declined rider excluded`.
+  - AC4 `offers > expiry job after accept is a no-op` and `> expiry releases rider` (DEMO-2).
+  - AC5 `dispatch > 5 failed attempts → UNASSIGNABLE + alert + auto-retry scheduled`; ops retry works and is audited.
+
+### T17: Rider task flow and staleness sweeper
+- [ ] Done
+- **Depends on:** T16
+- **Read:** DISPATCH_ENGINE §9, §11 · API §5 (arrived/picked-up/delivered), §6 tasks/earnings · dispatch-safety INV-7
+- **Build:** arrived-pickup, picked-up, delivered endpoints (geofence vs last fresh ping, food-ready check), `complete-task.lua` usage, payout/earnings, `GET /rider/tasks`; `rider-sweeper` job (stale → offline, cancel pending offer, re-dispatch unpicked orders, alerts); drift check job.
+- **Acceptance criteria:**
+  - AC1 `invariant: INV-7` integration tests for geofence and food-ready failures (422/409 with details).
+  - AC2 `sweeper > rider silent 121 s with ASSIGNED order → order re-dispatched excluding rider + alert` (DEMO-5).
+  - AC3 `sweeper > PICKED_UP order with stale rider → alert only, no re-dispatch`.
+  - AC4 `invariant: INV-3` full lifecycle test PLACED→DELIVERED leaves rider IDLE with active_orders 0 and exactly the expected event sequence.
+  - AC5 Earnings endpoint returns integer paise totals matching fixtures.
+
+### T18: Socket.IO gateway
+- [ ] Done
+- **Depends on:** T16, T12
+- **Read:** API §10 · ARCHITECTURE §2.2 · security.md (Socket.IO, Privacy)
+- **Build:** `realtime/` server with Redis adapter, handshake auth, auto rooms, `order:subscribe` with ownership check, `ops:viewport`, consumers that emit `order:status`, `restaurant:new-order`, `rider:offer`, `rider:offer-cancelled`, throttled `order:rider-location` (only ASSIGNED..PICKED_UP), 1/s `ops:riders-snapshot` per viewport.
+- **Acceptance criteria:**
+  - AC1 `socket > invalid token → connect_error UNAUTHENTICATED`.
+  - AC2 `socket > customer cannot subscribe to another customer's order`.
+  - AC3 `socket > customer receives rider location only while ASSIGNED..PICKED_UP` (privacy).
+  - AC4 `socket > rider receives rider:offer within 500 ms of offer creation` (test with real outbox → stream → emit path).
+  - AC5 `socket > ops snapshot contains only riders inside viewport and ≤ 1 emit/s`.
+
+### R3: Review checkpoint (T13–T18)
+- [ ] Done
+- `/prepare-checkpoint R3` → `reports/REVIEW_T13-T18.md`. This is the most important review (concurrency + correctness).
+
+---
+
+## Phase D: Simulator
+
+### T19: Simulator world model and offline engine
+- [ ] Done
+- **Depends on:** T13
+- **Read:** SIMULATOR §1, §3, §4 · ADR-0011 · DISPATCH_ENGINE §13
+- **Build:** `apps/simulator/src/world/*` (city, zones, restaurants, riders, demand, behaviour), scenario schema + 5 scenario files, discrete-event engine with virtual clock using `@server/domain` functions, in-memory grid geo index, metrics collector.
+- **Acceptance criteria:**
+  - AC1 `sim > same seed + scenario + strategy → identical metrics JSON` (hash compared).
+  - AC2 `sim > in-memory radius search equals Redis GEOSEARCH on fixture` (integration with test Redis).
+  - AC3 `sim > invariants hold in offline run` (no double assignment, capacity respected).
+  - AC4 Simulated 1 h dinner-spike with 2k riders finishes in < 30 s wall time (record value).
+
+### T20: Compare report NEAREST vs SMART
+- [ ] Done
+- **Depends on:** T19
+- **Read:** SIMULATOR §3, §5 · EVAL §4
+- **Build:** `make compare SCENARIO= SEEDS=` → runs both strategies on N seeds, bootstrap 95% CI, writes `reports/compare-<scenario>-<seeds>.md/json`; EVAL.md §4 table filled.
+- **Acceptance criteria:**
+  - AC1 Reports generated for `normal`, `dinner-spike`, `rider-shortage` with 5 seeds each (committed markdown).
+  - AC2 EVAL.md §4 table filled with measured numbers, including any metric where SMART is worse plus a short explanation.
+  - AC3 Unit test for the bootstrap CI function with a known distribution.
+
+### T21: Batching
+- [ ] Done
+- **Depends on:** T17, T20
+- **Read:** DISPATCH_ENGINE §7 · dispatch-safety INV-2
+- **Build:** `domain/dispatch/batching.ts`; candidate filter allows batch-compatible BUSY riders; orchestration sets `batch_id`; rider task view shows combined trip; offline sim supports batching; compare re-run with batching on/off.
+- **Acceptance criteria:**
+  - AC1 Unit tests for each batching condition (same restaurant, window, detour, capacity, not picked up).
+  - AC2 `invariant: INV-2` rider never exceeds max_batch under concurrent dispatch (integration).
+  - AC3 Compare report `dinner-spike` with batching on vs off committed; README/EVAL updated with measured effect.
+
+### T22: Simulator live mode and dev endpoints
+- [ ] Done
+- **Depends on:** T18, T19
+- **Read:** SIMULATOR §2 · API §9
+- **Build:** `/dev/sim/rider-tokens`, `/dev/sim/reset` (guards), live driver (riders, restaurants, customers via API + sockets/polling), `sim_runs` row, post-run SQL invariant checker.
+- **Acceptance criteria:**
+  - AC1 `dev routes > not registered when SIM_ENABLED=false or NODE_ENV=production` (test).
+  - AC2 `/dev/sim/reset` refuses when DB name doesn't end with `_dev` (test).
+  - AC3 `make sim SCENARIO=normal RIDERS=2000 DURATION=10m` completes; invariant checker all pass (paste output).
+  - AC4 DEMO-4 scripted: kill worker during live sim, restart; checker passes and no order stuck in DISPATCHING > 2 min (paste).
+
+### R4: Review checkpoint (T19–T22)
+- [ ] Done
+- `/prepare-checkpoint R4` → `reports/REVIEW_T19-T22.md`.
+
+---
+
+## Phase E: Web apps
+
+### T23: Web shell
+- [ ] Done
+- **Depends on:** T06, T18
+- **Read:** frontend.md · ARCHITECTURE §4.2 · API §1, §3, §10
+- **Build:** Vite 8 + React 19 + TS + Tailwind v4 + React Router + TanStack Query; `apiClient` (in-memory token, single refresh retry), socket client, auth pages, role guards + layouts, shared components (Badge, Table, Drawer, Countdown, MapBase with react-leaflet 5, Empty/Error/Loading states).
+- **Acceptance criteria:**
+  - AC1 Component tests: apiClient retries once after 401 then logs out; Countdown reaches 0 and calls onExpire.
+  - AC2 Login as each demo role lands on the right area; wrong-role URL redirects (Playwright smoke).
+  - AC3 Access token never written to localStorage/sessionStorage (test inspects storage).
+  - AC4 `make lint typecheck` clean; Lighthouse accessibility ≥ 90 on login page (paste score).
+
+### T24: Customer app
+- [ ] Done
+- **Depends on:** T23
+- **Read:** PRD FR-CUS-* · API §4–5, §10
+- **Build:** drop-location picker (map + address text), restaurant list, menu + cart, checkout with Idempotency-Key, tracking page (status timeline, rider marker, ETA), history, cancel when PLACED.
+- **Acceptance criteria:**
+  - AC1 Double-clicking "Place order" creates one order (e2e or component test with mocked API asserting one key reused).
+  - AC2 Tracking page updates status live from socket without refresh (Playwright with simulated events).
+  - AC3 Loading/empty/error states present for list, menu, tracking (screenshots in `docs/screenshots/T24-*`).
+
+### T25: Restaurant panel
+- [ ] Done
+- **Depends on:** T23
+- **Read:** PRD FR-RES-* · API §4–5
+- **Build:** live order queue (new-order sound + badge), accept with prep time, reject with reason, prep-time adjust, mark ready, open/close toggle, item availability.
+- **Acceptance criteria:**
+  - AC1 New order appears within 2 s without refresh (Playwright).
+  - AC2 Invalid transitions show the server message (e.g. mark ready on a cancelled order).
+  - AC3 Screenshots `docs/screenshots/T25-*`.
+
+### T26: Rider app (mobile web)
+- [ ] Done
+- **Depends on:** T23
+- **Read:** PRD FR-RID-* · API §6, §5 (task actions) · frontend.md (UX)
+- **Build:** shift toggle, location sharing (geolocation API with permission handling; dev "simulate movement" toggle moving toward the current target), offer card with countdown + accept/decline, task flow with geofence errors, external navigation link (OSM/Google Maps URL), earnings today.
+- **Acceptance criteria:**
+  - AC1 Offer countdown disappears at expiry and the card is replaced (component test).
+  - AC2 Accept uses Idempotency-Key; double tap → one request result shown.
+  - AC3 Picked-up button disabled with reason until food ready; geofence error shown with distance.
+  - AC4 Works at 360×740 viewport (Playwright mobile project screenshot).
+
+### T27: Ops: live map, orders, order detail with decision explainer
+- [ ] Done
+- **Depends on:** T23, T16
+- **Read:** PRD FR-OPS-1, -2 · API §7 · frontend.md (Maps)
+- **Build:** canvas rider layer from `ops:riders-snapshot` with viewport updates, zone polygons, order markers, rider/order drawers; orders table with filters + pagination; order detail (timeline, offers, decision table with term breakdown + "why chosen" summary computed client-side from terms), reassign/retry dialogs (reason required).
+- **Acceptance criteria:**
+  - AC1 With 10k simulated riders (live sim), map stays interactive: ≥ 30 fps while panning (record from Chrome performance panel; screenshot).
+  - AC2 Decision table for a seeded order shows the same numbers as the API (Playwright).
+  - AC3 Reassign requires a reason and appears in audit log (e2e).
+
+### T28: Ops analytics, dispatch config, alerts
+- [ ] Done
+- **Depends on:** T27
+- **Read:** PRD FR-OPS-3, -4, -6 · DISPATCH_ENGINE §13 · API §7 analytics/config/alerts
+- **Build:** analytics endpoints (summary, timeseries; SQL with time-range indexes; 30 s cache), KPI cards + charts, zone filter; config page (strategy + weights, versioned, audited, validation ranges); alerts feed (socket + list).
+- **Acceptance criteria:**
+  - AC1 Analytics integration test with fixture orders matches hand-computed KPIs.
+  - AC2 `config > PUT creates new version, audited; worker picks it up within 10 s` (test).
+  - AC3 Analytics queries use indexes (EXPLAIN pasted for summary query over 100k fixture orders).
+
+### T29: E2E cross-role flows
+- [ ] Done
+- **Depends on:** T24, T25, T26, T27
+- **Read:** TESTING §1, §5 · PRD §4 (DEMO-1, -2)
+- **Build:** Playwright projects (desktop + mobile), test-stack startup script, fixtures logging in 4 roles in separate contexts.
+- **Acceptance criteria:**
+  - AC1 `e2e: DEMO-1 full order lifecycle across customer, restaurant, rider, ops` passes.
+  - AC2 `e2e: DEMO-2 rider ignores offer → next rider gets it` passes (short TTL test config).
+  - AC3 `e2e: cancel while PLACED` passes. E2E suite < 5 min (paste timing).
+
+### R5: Review checkpoint (T23–T29)
+- [ ] Done
+- `/prepare-checkpoint R5` → `reports/REVIEW_T23-T29.md`.
+
+---
+
+## Phase F: ML and AI
+
+### T30: ML service skeleton and Node client
+- [ ] Done
+- **Depends on:** T15
+- **Read:** ML_PIPELINE §5–6 · ADR-0008 · ai-safety.md (ML service)
+- **Build:** FastAPI app (`/health`, `/predict/eta`, `/predict/demand` returning baseline predictions for now), settings, token auth, Dockerfile, compose service; Node `HttpMlClient` (timeout, breaker, metrics) + `FakeMlClient`; baseline parity fixture shared by both languages.
+- **Acceptance criteria:**
+  - AC1 `make test-ml` passes: contract tests for both endpoints, token required.
+  - AC2 `ml client > timeout falls back to heuristic and labels model_versions.eta = "heuristic"`.
+  - AC3 `ml client > breaker opens after 5 failures and closes after cooldown`.
+  - AC4 Baseline parity: Python and TS heuristic ETA agree within 1 s on 100 fixture rows (both test suites).
+  - AC5 `dispatch > works with ML service down` (integration).
+
+### T31: ETA model
+- [ ] Done
+- **Depends on:** T30, T20
+- **Read:** ML_PIPELINE §2–3 · EVAL §3 · ai-safety.md
+- **Build:** `make sim-history DAYS=14`, `make ml-export`, `training/features.py`, `train_eta.py`, `evaluate.py`; artifact + meta; serve model; `eta_predictions` writes + actual fill at AT_PICKUP; flag `ML_ETA_ENABLED`.
+- **Acceptance criteria:**
+  - AC1 Leakage test: features for a row use only data ≤ assigned_at (pytest).
+  - AC2 `evals/ml/results.md` row appended with baseline vs model on held-out days; verdict vs target stated honestly.
+  - AC3 If target met: 👤 human approves enabling the flag; compare report re-run with ML ETA (record). If not met: flag stays off, reasons recorded, follow-up task added.
+  - AC4 `/predict/eta` p95 ≤ 50 ms for 50 items (paste measurement).
+
+### T32: Demand forecast and repositioning suggestions
+- [ ] Done
+- **Depends on:** T31, T28
+- **Read:** ML_PIPELINE §4 · PRD FR-OPS-5 · API §7 forecast
+- **Build:** `train_demand.py` + eval; `ml-refresh` job storing `demand_forecasts`; `/ops/demand/forecast`; heatmap layer + suggestions panel.
+- **Acceptance criteria:**
+  - AC1 Results row in `evals/ml/results.md` (WAPE vs seasonal naive by horizon).
+  - AC2 `forecast > job stores forecasts idempotently per bucket and model version`.
+  - AC3 Suggestion appears for a zone with forecast > idle riders (integration fixture) and is display-only.
+
+### T33: Copilot backend
+- [ ] Done
+- **Depends on:** T28, T16
+- **Read:** LLM_COPILOT (all) · ai-safety.md · DB_SCHEMA §1, §4 · API §8
+- **Build:** migration with `copilot_*` views + grants; read-only pool; tools with Zod args; chat orchestration (max 4 tool calls, timeouts); `<data>` wrapping/escaping; groundedness checker; action parser; budgets + rate limits; persistence; `OpenAiCompatibleLlmClient` + `FakeLlmClient`; `make seed-eval` building the eval world exactly per `evals/copilot/eval-world.md`.
+- **Acceptance criteria:**
+  - AC1 `copilot ro pool cannot write` and `cannot read base tables` pass.
+  - AC2 `copilot > scripted fake LLM calling get_dispatch_decision returns answer with citations` (integration).
+  - AC3 Groundedness unit tests: answer with an id/number not in tool results is rejected; retry then "couldn't verify".
+  - AC4 `copilot > per-user rate limit and daily budget → 429 COPILOT_BUDGET_EXCEEDED`; LLM error → 503.
+  - AC5 `eval-world fixture matches spec` test passes (Order A costs, Order B attempts, Order C lateness).
+  - AC6 Tool outputs contain no email/phone/drop coordinates (test scans all tool outputs on the eval world).
+
+### T34: 👤 Copilot UI and eval run
+- [ ] Done
+- **Depends on:** T33, T27
+- **Read:** LLM_COPILOT §5 · EVAL §2
+- **Build:** chat side panel (sources, suggested-action buttons that open confirm dialogs calling normal endpoints), "Explain assignment" button; `make eval-copilot` runner + scorer + results markdown. 👤 Human: create AI Studio key, set `LLM_API_KEY`/`LLM_MODEL`, verify gold answers and hostile items (flip `verified`).
+- **Acceptance criteria:**
+  - AC1 👤 Human has verified all items (`verified: true` count reported).
+  - AC2 Eval results file committed with model id, prompt version, metrics vs targets; every safety failure has a follow-up task.
+  - AC3 Copilot answers render as sanitized markdown (component test with `<script>` in content).
+  - AC4 Suggested action button never calls an endpoint without user confirmation (component test).
+
+### R6: Review checkpoint (T30–T34)
+- [ ] Done
+- `/prepare-checkpoint R6` → `reports/REVIEW_T30-T34.md`.
+
+---
+
+## Phase G: Hardening and delivery
+
+### T35: Load tests and performance report
+- [ ] Done
+- **Depends on:** T22, T27
+- **Read:** PRD §5 · ADR-0002, 0003, 0004 Results tables · backend.md (Observability)
+- **Build:** `infra/k6/{location_ingest,order_create,mixed}.js`; script to measure dispatch latency from metrics; optional Grafana is stretch; `reports/load-<date>.md` with machine specs.
+- **Acceptance criteria:**
+  - AC1 Location ingest at 2.5k req/s for 5 min: p95 and error rate recorded (target ≤ 50 ms, < 0.1%).
+  - AC2 Dispatch decision p50/p95/p99 with 10k riders recorded (target p95 ≤ 150 ms).
+  - AC3 Results copied into PROGRESS metrics history, ADR Results tables and README results table. If a target is missed, report it honestly with the bottleneck found (profiling evidence).
+
+### T36: Resilience and security hardening pass
+- [ ] Done
+- **Depends on:** T35, T34
+- **Read:** security.md · dispatch-safety.md · TESTING §6 · all REVIEW reports
+- **Build:** failure tests (Redis restart → rebuild; worker kill mid-offer; ML down; LLM down); security checklist run (authz matrix complete, headers, CORS, cookie flags, rate limits per user, input limits, `npm audit`, `pip-audit`, secret scan with `gitleaks` or equivalent); fix findings via `/fix-bug`.
+- **Acceptance criteria:**
+  - AC1 Each failure scenario has an automated test or scripted demo with pasted output (DEMO-4, DEMO-5 included).
+  - AC2 Authorization matrix test covers every endpoint in API.md (generated from router table; fails if a new route lacks a case).
+  - AC3 Secret scan clean on full git history (paste).
+  - AC4 All High findings from REVIEW reports closed (list with commit hashes).
+
+### T37: 👤 README, demo assets, results
+- [ ] Done
+- **Depends on:** T36
+- **Read:** PRD §4, §7 · README.md skeleton · CONCEPTS.md
+- **Build:** complete README (pitch, architecture diagram, features, how to run, results tables with **measured** numbers + synthetic-data caveat, limitations, what's next), `docs/DEMO_SCRIPT.md` (DEMO-1..8 steps). 👤 Human records demo video/GIF and screenshots.
+- **Acceptance criteria:**
+  - AC1 A fresh clone following README reaches a running demo (👤 human or a friend confirms).
+  - AC2 Every number in README traces to a report or PROGRESS metrics entry (list links).
+  - AC3 👤 Demo GIF/video linked.
+
+### R7: Review checkpoint (pre-deploy, T35–T37)
+- [ ] Done
+- `/prepare-checkpoint R7` → `reports/REVIEW_T35-T37.md`. Deployment starts only after High findings are fixed.
+
+### T38: 👤 Deployment
+- [ ] Done
+- **Depends on:** R7
+- **Read:** ADR-0010 · ARCHITECTURE §3.2 · security.md
+- **Build:** re-search current free-tier/hosting facts; human decides; update ADR-0010 to Accepted; production compose/Dockerfiles, HTTPS, env secrets in the platform, `METRICS_TOKEN`, tile provider check, `SIM_ENABLED=false` publicly (separate demo toggle if wanted), backups for Postgres.
+- **Acceptance criteria:**
+  - AC1 👤 Public URL works for all four roles with demo accounts; HTTPS; cookies Secure.
+  - AC2 `/dev/*` routes return 404 in production (curl output).
+  - AC3 Runbook in `docs/RUNBOOK.md` (deploy, rollback, rotate secrets, restore backup).
+
+---
+
+## Stretch (only after T38, or if ahead of schedule; each needs its own task entry before starting)
+- **S1** Global batch matching (min-cost assignment every 5 s in peaks) vs sequential: compare report.
+- **S2** Learned acceptance model (FR-ML-3) with EVAL targets.
+- **S3** Self-hosted OSRM for Bengaluru extract; road-based ETA; compare vs heuristic.
+- **S4** Grafana dashboards provisioned in compose.
+- **S5** Partition `rider_location_history` by month; retention job.
+- **S6** Rider app as installable PWA with offline ping buffer → batch endpoint.
+- **S7** H3 hexagon zones instead of a rectangular grid.
+- **S8** Chaos test script (random container restarts during live sim) with invariant checker.
+
+## Follow-ups (added by agent during tasks; human prioritises)
+- _(none yet)_

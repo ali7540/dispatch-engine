@@ -1,0 +1,35 @@
+# deps / builds
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+*.tsbuildinfo
+# env & secrets
+.env
+.env.local
+.env.*.local
+services/ml/.env
+# python
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+# data & large artifacts
+data/
+services/ml/data/
+*.parquet
+reports/*.json
+# playwright / test output
+playwright-report/
+test-results/
+# os / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+# claude code local files
+CLAUDE.local.md
+.claude/settings.local.json
