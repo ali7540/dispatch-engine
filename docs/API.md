@@ -48,7 +48,7 @@ Base URL `/api/v1`. JSON, camelCase. Times are ISO-8601 UTC strings. Money is in
 | `POST /auth/login` | 10/min per IP and 5/min per email |
 | `POST /auth/register` | 5/hour per IP |
 | `POST /rider/location` | 1/s per rider (burst 3) |
-| `POST /rider/locations:batch` | 6/min per rider |
+| `POST /rider/locations/batch` | 6/min per rider |
 | `POST /orders` | 10/min per customer |
 | Offer accept/decline | 30/min per rider |
 | `/ops/copilot/*` | 20/min and 200/day per user + global daily token budget |
@@ -112,10 +112,10 @@ Order = {
 ## 6. Rider
 | Method | Path | Body / Notes |
 |---|---|---|
-| POST | `/rider/shift/start` | → `{shiftId, status:"IDLE"}` (status becomes IDLE after first valid ping) |
+| POST | `/rider/shift/start` | → `{shiftId, status:"IDLE"}`. The rider only becomes a dispatch candidate once a fresh ping (GPS age ≤ 30 s) exists (INV-6) |
 | POST | `/rider/shift/end` | Fails with INVALID_TRANSITION if active orders exist |
 | POST | `/rider/location` | `{lat, lng, accuracyM, speedMps?, headingDeg?, recordedAt}` → `204` or 422 LOCATION_REJECTED `{reason}` |
-| POST | `/rider/locations:batch` | `{pings:[...≤30]}` (offline buffer); each validated in order → `{accepted, rejected:[{index,reason}]}` |
+| POST | `/rider/locations/batch` | `{pings:[...≤30]}` (offline buffer); each validated in order → `{accepted, rejected:[{index,reason}]}` |
 | GET | `/rider/offers/current` | `Offer | null` |
 | POST | `/rider/offers/:id/accept` | Idempotency-Key → `{order}`; errors OFFER_EXPIRED, OFFER_NOT_PENDING |
 | POST | `/rider/offers/:id/decline` | `{reason: "TOO_FAR"|"BREAK"|"VEHICLE_ISSUE"|"OTHER"}` |

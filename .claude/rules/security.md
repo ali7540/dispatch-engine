@@ -16,7 +16,7 @@
 ## Input & output
 - Validate every request body, query, param and socket payload with Zod from `packages/shared`. Reject unknown keys (`.strict()`).
 - Body size limit 64 KB (location batch endpoint 256 KB). Coordinates validated against the city bounding box from settings.
-- All SQL through Kysely with bound parameters. Raw SQL (PostGIS functions) only via `sql` template tag with parameters, **never string concatenation**.
+- All SQL lives in `repo.ts` files and uses bound parameters (`$1, $2…`) through `pg`. **Never build SQL with string concatenation or template interpolation of values.** Dynamic identifiers (sort columns) come from a hard-coded allow-list.
 - Error responses use the envelope in `docs/API.md`; never leak stack traces, SQL or internal IDs of other users.
 - Helmet on, CORS allow-list from `CORS_ORIGINS`, `trust proxy` set explicitly.
 

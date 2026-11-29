@@ -48,7 +48,7 @@ One task per session keeps context clean. If the agent asks a question in PROGRE
 - [ ] PROGRESS log entry written; ERRORS.md has entries if anything broke
 - [ ] You can explain what changed in 2 sentences (add to CONCEPTS.md "My words")
 
-## 4. Review checkpoints (R1–R7)
+## 4. Review checkpoints (R1–R4, one per phase)
 At each `R<N>` task: run `/prepare-checkpoint R<N>`, then bring the repo (or the checkpoint bundle + diff) back to me (your technical lead) and say "review R<N>". I'll write `reports/REVIEW_<range>.md` with High/Medium/Low findings and a fix order: security holes, layers that exist but don't actually protect anything, tests passing for the wrong reason, per-user limits, config drift, skipped criteria and process gaps. High findings become tasks before continuing.
 
 ## 5. Demo accounts (after T04 seed; dev only)
@@ -62,13 +62,10 @@ At each `R<N>` task: run `/prepare-checkpoint R<N>`, then bring the repo (or the
 ## 6. Timeline (assumed ~3–4 h/day)
 | Weeks | Phase | Ends with |
 |---|---|---|
-| 1 | A: Foundation (T01–T06) | R1 |
-| 2 | B: Orders & riders (T07–T12) | R2 |
-| 3–4 | C: Dispatch core (T13–T18) | R3 (most important review) |
-| 4–5 | D: Simulator (T19–T22) | R4 + first compare report |
-| 5–6 | E: Web apps (T23–T29) | R5 |
-| 7 | F: ML + copilot (T30–T34) | R6 |
-| 8–9 | G: Hardening, README, deploy (T35–T38) | R7 + live URL |
+| 1–2 | 1: Core backend (T01–T12) | R1 |
+| 3–4 | 2: Dispatch engine, realtime, simulator (T13–T22) | R2 (most important review) |
+| 5–6 | 3: Web apps (T23–T29) | R3 |
+| 7–8 | 4: ML, copilot, hardening, README, deploy (T30–T38) | R4 + live URL |
 If you fall behind, use the cut order at the top of TASKS.md. **Never cut tests, invariants or reviews.**
 
 ## 7. Interview prep as you go

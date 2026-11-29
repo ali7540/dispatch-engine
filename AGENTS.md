@@ -15,7 +15,7 @@ Product spec: `docs/PRD.md`. Algorithm: `docs/DISPATCH_ENGINE.md`.
 | Runtime | Node.js 26 LTS (`.nvmrc`), TypeScript strict, ESM, npm workspaces |
 | Backend | Express 5, one codebase `apps/server`, two processes: **api** and **worker** |
 | Validation / contracts | Zod schemas in `packages/shared` (used by server + web) |
-| DB | PostgreSQL 17 + PostGIS 3.5, Kysely query builder, SQL migrations |
+| DB | PostgreSQL 17 + PostGIS 3.5, `pg` driver with plain parameterised SQL in repo files, SQL migrations (ADR-0012) |
 | Live state | Redis 7+ (GEO, hashes, Lua scripts), Redis Streams for events, BullMQ for delayed jobs |
 | Realtime | Socket.IO with Redis adapter |
 | Auth | Email + password (argon2id), JWT access token (`jose`), rotating refresh token in httpOnly cookie |
@@ -82,7 +82,7 @@ dispatch-engine/
 ├── apps/
 │   ├── server/                  # Express api + worker (same code, 2 entrypoints)
 │   │   ├── src/config/          # settings.ts (only env reader), logger
-│   │   ├── src/db/              # kysely instance factory, migrations/, seeds/, types
+│   │   ├── src/db/              # pg pool + tx helper, migrate.ts, migrations/*.sql, seed/
 │   │   ├── src/redis/           # client factory, lua/ scripts, keys.ts
 │   │   ├── src/domain/          # PURE logic: state machines, dispatch scoring, geo math (no I/O)
 │   │   ├── src/modules/<name>/  # routes.ts, service.ts, repo.ts, schemas.ts (auth, orders, riders, restaurants, dispatch, ops, copilot)

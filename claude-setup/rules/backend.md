@@ -10,7 +10,7 @@ paths:
 ## Layering
 - `routes.ts` → parse with Zod schema from `packages/shared` → call `service` → `res.json(...)`. No SQL, Redis or business rules in routes.
 - `service.ts` → business logic, authorization by ownership, transactions (`db.transaction().execute(async trx => ...)`), outbox writes.
-- `repo.ts` → Kysely queries only; functions take `trx | db` as the first argument so services control transactions.
+- `repo.ts` → plain parameterised SQL via `pg`; every function takes a `Queryable` (pool or transaction client) as the first argument so services control transactions. Map snake_case rows → camelCase objects in the repo.
 - `src/domain/**` → pure functions (state machines, scoring, geo math, batching rules). Imported by services; never imports from modules, db or redis.
 - Dependency injection: `buildApp(deps: AppDeps)` and `buildWorker(deps: WorkerDeps)` receive `db, redis, queues, clock, rng, ml, llm, logger, settings`. No module-level singletons except the logger.
 

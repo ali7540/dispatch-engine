@@ -42,7 +42,7 @@ stateDiagram-v2
   REJECTED --> [*]
   CANCELLED --> [*]
 ```
-- `food_ready_at` is a separate field set by `restaurant.markReady`, allowed in ACCEPTED, DISPATCHING, ASSIGNED, AT_PICKUP.
+- `food_ready_at` is a separate field set by `restaurant.markReady`, allowed in ACCEPTED, DISPATCHING, UNASSIGNABLE, ASSIGNED, AT_PICKUP.
 - Cancel after PICKED_UP is not allowed in v1 (ops would handle offline).
 - Every transition: `transition(order, action, ctx) → { next, sideEffects[] } | InvalidTransition`. Side effects are data (e.g. `EmitEvent`, `ReleaseRider`, `ScheduleDispatch`) executed by the service. This keeps the function pure and testable.
 
@@ -53,7 +53,7 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> OFFLINE
-  OFFLINE --> IDLE: shift.start (+first valid ping)
+  OFFLINE --> IDLE: shift.start (candidate only once GPS is fresh, INV-6)
   IDLE --> RESERVED: reserve (offer sent)
   RESERVED --> IDLE: offer declined/expired/cancelled
   RESERVED --> BUSY: offer accepted
@@ -180,7 +180,7 @@ Pure `validatePing(prev, ping, now, cityBbox)` → `Accepted | Rejected(reason)`
 | Metric | Definition |
 |---|---|
 | Delivery time | `delivered_at − placed_at` (p50, p90) |
-| Late % | delivered later than `promised_at` (= placed_at + prep + expected pickup + drop ETA + 5 min) |
+| Late % | delivered later than `promised_at` (= ready_at + heuristic drop ETA + 5 min, set at ACCEPTED) |
 | Rider wait | avg seconds a rider was AT_PICKUP before `food_ready_at` |
 | Food wait | avg seconds between `food_ready_at` and `picked_up_at` |
 | Offer acceptance | accepted / sent |

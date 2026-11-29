@@ -172,7 +172,7 @@ flowchart LR
 |---|---|---|
 | `config/settings.ts` | Zod-validated env, test-DB guard, `redacted()` | — |
 | `lib/` | errors, ids (uuidv7), geo helpers, clock, rng, pagination, idempotency middleware | config |
-| `db/` | `createDb(url)`, Kysely types (generated), `migrations/*.sql`, `seeds/` | config |
+| `db/` | `createPool(url)`, `withTx()`, `migrate.ts`, `migrations/*.sql`, `seed/` | config |
 | `redis/` | `createRedis()`, `keys.ts`, `lua/*.lua` + typed wrappers | config |
 | `domain/` | **pure**: `order-state.ts`, `offer-state.ts`, `rider-state.ts`, `dispatch/{candidates,scoring,strategies,batching,config,timing}.ts`, `geo.ts`, `location-validation.ts`, `pricing.ts` | nothing with I/O |
 | `modules/auth` | register/login/refresh/logout, `requireAuth`, `requireRole` | db, redis |
