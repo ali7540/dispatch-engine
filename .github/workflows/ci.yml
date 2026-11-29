@@ -1,0 +1,75 @@
+# CI (T05): lint + typecheck → unit → integration (Postgres/PostGIS + Redis service containers) → audit.
+# Service containers listen on the same ports as docker-compose.test.yml, so .env.test works unchanged.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm run test:unit
+
+  integration:
+    runs-on: ubuntu-latest
+    needs: unit
+    services:
+      postgres-test:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: dispatch_owner
+          POSTGRES_PASSWORD: test-owner
+          POSTGRES_DB: dispatch_test
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U dispatch_owner -d dispatch_test" --health-interval 2s --health-timeout 3s --health-retries 30
+      redis-test:
+        image: redis:7-alpine
+        ports: ['6380:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      # Service containers can't mount init scripts, so create the roles the same way the init script does.
+      - name: Create DB roles
+        env:
+          PGPASSWORD: test-owner
+          POSTGRES_USER: dispatch_owner
+          POSTGRES_DB: dispatch_test
+          DB_APP_PASSWORD: test-app
+          DB_COPILOT_RO_PASSWORD: test-ro
+        run: |
+          sudo apt-get install -y postgresql-client >/dev/null
+          sed 's/--username/-h localhost -p 5433 --username/' infra/postgres/init/01-roles.sh | bash
+      - run: npm run test:int
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
