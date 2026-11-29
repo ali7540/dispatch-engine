@@ -250,3 +250,5 @@ Filled `actual_sec` when AT_PICKUP. Index `(model_version, created_at)` → onli
 | Date | Migration | Change |
 |---|---|---|
 | 2026-11-30 | — | Initial design |
+| 2026-11-30 | 0001_init | All tables, enums and indexes from §3 (copilot views come later, in T33) |
+| 2026-11-30 | 0002_grants | dispatch_app DML grants + default privileges; roles created by infra/postgres/init/01-roles.sh |
