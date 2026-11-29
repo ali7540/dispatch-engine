@@ -1,0 +1,15 @@
+{
+  "name": "@de/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Contracts shared by server and web: enums, error codes, Zod request/response schemas, socket events.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:unit": "vitest run"
+  },
+  "dependencies": { "zod": "^4.4.0" },
+  "devDependencies": { "vitest": "^4.1.0" }
+}
