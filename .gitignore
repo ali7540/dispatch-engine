@@ -33,3 +33,6 @@ test-results/
 # claude code local files
 CLAUDE.local.md
 .claude/settings.local.json
+
+# local transfer artifacts
+.transfer/
