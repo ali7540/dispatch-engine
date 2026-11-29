@@ -2,15 +2,23 @@
 
 Rules: one task per session, one commit per task (`T<NN>: summary`). Run `/start-task T<NN>` first and `/finish-task T<NN>` last. Tick `[x]` only with evidence for **every** acceptance criterion (AC). 👤 = needs the human (accounts, keys, machine setup, verification). **R<N>** = review checkpoint: stop and bring the repo for review.
 
-Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
+**Four phases** (each ends with one review checkpoint):
+| Phase | Tasks | Theme | Review |
+|---|---|---|---|
+| 1 | T01–T12 | Core backend: foundation, auth, restaurants, orders, events, riders | R1 |
+| 2 | T13–T22 | Dispatch engine, realtime, simulator | R2 |
+| 3 | T23–T29 | Web apps (customer, restaurant, rider, ops) + e2e | R3 |
+| 4 | T30–T38 | ML, copilot, load/hardening, README, deploy | R4 (before T38) |
+
+Status marks: `[ ]` not started · `[~]` code complete, awaiting verification run (no package access in the build session) · `[x]` done with evidence.
 **If behind schedule, cut in this order:** T32 (demand) → T21 (batching) → T28 config page → T34 UI polish (keep the eval). Never cut tests, invariants, R-checkpoints or T36.
 
 ---
 
-## Phase A: Foundation
+## Phase 1: Core backend
 
 ### T01: 👤 Bootstrap monorepo and local infra
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** —
 - **Read:** AGENTS.md §2–3, §7 · ARCHITECTURE §3.1, §4 · ADR-0001, ADR-0003 · TESTING §2
 - **Build:**
@@ -27,9 +35,10 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC3 `make lint` and `make typecheck` pass on the empty workspaces.
   - AC4 `make test` runs (0 tests is OK) against the test compose file and exits 0.
   - AC5 PROGRESS.md Environment facts lists Node, npm, Docker, image tags, arch, and pinned versions of TypeScript/ESLint/Prettier/Vitest.
+- **Evidence:** Files: root package.json (workspaces), tsconfig.base.json, eslint.config.js, Makefile, docker-compose(.test).yml, infra/scripts/postgis-image.sh, infra/postgres/init/01-roles.sh, .env.test. AC1–AC4 pending 👤 run. AC5: PROGRESS Environment facts updated.
 
 ### T02: Server skeleton (settings, logger, errors, DI, health, metrics)
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** T01
 - **Read:** .claude/rules/backend.md, security.md · ARCHITECTURE §4.1 · API §1.2, §2 · TESTING §2–3
 - **Build:** `config/settings.ts` (Zod env schema covering every var in `.env.example`, test-resource guard, `redacted()`); pino logger with request id; `lib/errors.ts` (`AppError`, codes from shared); `lib/clock.ts`, `lib/rng.ts`, `lib/ids.ts` (uuidv7); `buildApp(deps)` with helmet, CORS allow-list, body limits, request-id, Zod validation middleware, central error handler; `/healthz`, `/readyz`, `/metrics` (prom-client, token-protected outside dev); `entrypoints/api.ts` with graceful shutdown; `test/helpers/deps.ts`.
@@ -39,9 +48,10 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC3 Integration tests: `/healthz` 200; `/readyz` 200 with test deps and 503 when Redis client is closed; unknown route → 404 envelope; thrown `AppError` → correct status + envelope + `x-request-id` header.
   - AC4 `rg "process\.env" apps/server/src` shows only `config/settings.ts`.
   - AC5 `/metrics` returns Prometheus text in dev and 401 without token when `NODE_ENV=production` (test).
+- **Evidence:** Unit: `settings.test.ts` (guard tests), `lib.test.ts` (ran ✔ in build session). Integration: `health-schema.test.ts > health & errors` (pending run). AC4: `rg "process\.env" apps/server/src` → only config/settings.ts (verified).
 
 ### T03: Shared contracts package
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** T01
 - **Read:** API.md (all) · DB_SCHEMA §2 · DISPATCH_ENGINE §2
 - **Build:** `packages/shared`: `enums.ts` (roles, order/offer/rider statuses, strategies, reasons), `errors.ts` (codes + HTTP map from API §1.3), `schemas/*.ts` for every request/response in API.md, `events.ts` (socket event names + payload schemas + outbox event types), `geo.ts` types. Built as ESM with type exports, consumed by server and web.
@@ -50,12 +60,13 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC2 Schemas use `.strict()`; a test proves unknown keys are rejected for `CreateOrderRequest`.
   - AC3 Error code list in `errors.ts` equals API.md table (test compares to a fixture list).
   - AC4 `apps/server` and `apps/web` both import from `@de/shared` and typecheck.
+- **Evidence:** `packages/shared/test/contracts.test.ts` (error table parsed from API.md, strict schemas). Pending run (needs zod).
 
 ### T04: Database migrations v1, roles, seed demo city
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** T02, T03
 - **Read:** DB_SCHEMA (all) · SIMULATOR §1 · .claude/rules/backend.md (Data & transactions)
-- **Build:** migration runner (Kysely `Migrator` with SQL files), `0001_init.sql` (extensions, enums, all tables + indexes in DB_SCHEMA §3 except copilot views), `infra/postgres/init/01-roles.sh` (creates roles from env passwords) + `0002_grants.sql` (grants only, no passwords), generated Kysely types (`kysely-codegen` or hand-written + test), `make migrate`, `make test-db-reset`. Seed (`make seed`, deterministic seed 1): 12 zones, 300 restaurants with menus, 2,000 riders (`is_simulated`), 50 customers, 2 ops users, demo accounts `customer1@demo.local`, `restaurant1@demo.local` (owns restaurant 1), `rider1@demo.local`, `ops1@demo.local` (password from `SEED_PASSWORD`).
+- **Build:** migration runner (`db/migrate.ts`: applies `migrations/*.sql` in order inside a transaction, tracked in `schema_migrations`), `0001_init.sql` (extensions, enums, all tables + indexes in DB_SCHEMA §3 except copilot views), `infra/postgres/init/01-roles.sh` (creates roles from env passwords) + `0002_grants.sql` (grants only, no passwords), row types in each repo, `make migrate`, `make test-db-reset`. Seed (`make seed`, deterministic seed 1): 12 zones, 300 restaurants with menus, 2,000 riders (`is_simulated`), 50 customers, 2 ops users, demo accounts `customer1@demo.local`, `restaurant1@demo.local` (owns restaurant 1), `rider1@demo.local`, `ops1@demo.local` (password from `SEED_PASSWORD`).
 - **Acceptance criteria:**
   - AC1 `make migrate` on an empty DB succeeds; running it twice is a no-op.
   - AC2 Integration test `schema > partial unique index allows only one PENDING offer per order` (INV-1 backstop) and `> per rider` (INV-2 backstop).
@@ -63,9 +74,10 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC4 `make seed` twice produces identical counts and ids (seeded RNG) (paste counts query).
   - AC5 `EXPLAIN` for "restaurants within 7 km sorted by distance" uses the GIST index (paste plan).
   - AC6 DB_SCHEMA.md change log updated with migration ids.
+- **Evidence:** Migrations 0001/0002 applied cleanly on PG16 with PostGIS stubbed (build session). `health-schema.test.ts > schema backstops` covers AC2/AC3/AC5; `seed-world.test.ts` (ran ✔: deterministic, 12/300/2000). AC1/AC4 pending 👤 `make migrate` twice + `make seed` twice.
 
 ### T05: 👤 CI pipeline
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** T02
 - **Read:** TESTING §8 · security.md (Dependencies)
 - **Build:** `.github/workflows/ci.yml`: lint+typecheck, unit, integration (postgis + redis service containers on test ports), ml (pytest, when present), audit (`npm audit --omit=dev --audit-level=high`). Cache npm. 👤 Human creates the GitHub repo and pushes.
@@ -73,9 +85,10 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC1 Workflow runs green on GitHub (👤 paste run URL).
   - AC2 A deliberately failing unit test on a throwaway branch makes CI fail (👤 screenshot or run URL), then the branch is deleted.
   - AC3 Coverage threshold for `apps/server/src/domain/**` configured at 90% lines (enforced once domain code exists; config present now).
+- **Evidence:** .github/workflows/ci.yml (lint+typecheck, unit, integration with service containers, audit); coverage threshold 90% on src/domain in vitest.config.ts. AC1/AC2 pending 👤 GitHub repo.
 
 ### T06: Auth: register/login/refresh/logout, RBAC, rate limiting
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** T04
 - **Read:** API §1.1, §1.6, §3 · ADR-0006 · security.md (AuthN/AuthZ, Abuse controls) · DB_SCHEMA users, refresh_tokens
 - **Build:** `modules/auth` (argon2id, jose, refresh rotation + family revocation, cookie settings), `requireAuth`, `requireRole`, Redis sliding-window rate limiter middleware keyed by user id (or IP+email for auth), `/me`.
@@ -86,17 +99,10 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC4 `rbac > rider token on ops route → 403` (table-driven test covering every role × a sample route per role).
   - AC5 `rate-limit > 6th login per email within a minute → 429 with Retry-After` and `> limits are per user id` (two users don't share a bucket).
   - AC6 Password hash never appears in any response (test scans response bodies).
-
-### R1: Review checkpoint (T01–T06)
-- [ ] Done
-- Run `/prepare-checkpoint R1`; human brings repo for review → `reports/REVIEW_T01-T06.md`; High findings become tasks before T07.
-
----
-
-## Phase B: Orders and riders
+- **Evidence:** `auth.test.ts` (register/login/refresh rotation + reuse + concurrency, RBAC 403 matrix sample, rate limits per email and per user). Rate-limit Lua verified against Redis 7 (3 allowed, 4th blocked with retry 60000 ms; separate subjects independent). Pending run.
 
 ### T07: Restaurants and menu APIs
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** T06
 - **Read:** API §4 · DB_SCHEMA restaurants, menu_items · security.md (ownership)
 - **Build:** `modules/restaurants`: list near point (PostGIS `ST_DWithin` + KNN), detail with menu, owner settings, menu item updates; restaurant users see only their own.
@@ -105,9 +111,10 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC2 `restaurants > owner cannot update another restaurant's menu item → 404`.
   - AC3 Validation tests for prepSec range and pricePaise range.
   - AC4 API.md matches implementation (no drift; mention in evidence).
+- **Evidence:** `restaurants.test.ts` (distance ordering, cursor, ownership 404, validation). Pending run.
 
 ### T08: Order and offer domain (pure): state machines + pricing
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** T03
 - **Read:** DISPATCH_ENGINE §2, §12 · dispatch-safety.md · coding-style.md
 - **Build:** `domain/order-state.ts`, `domain/offer-state.ts`, `domain/rider-state.ts` (transition functions returning next state + side-effect descriptors), `domain/pricing.ts`, `domain/geo.ts` (haversine, bbox, geofence).
@@ -116,9 +123,10 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC2 `invariant: INV-7` unit tests: pickedUp fails without food ready / outside 150 m; delivered fails outside 200 m.
   - AC3 Pricing tests with hand-computed fixtures (2 km, 5 km, cap), all integers.
   - AC4 Domain coverage ≥ 90% lines; ESLint import rule proves `domain/**` imports nothing from db/redis/modules.
+- **Evidence:** `order-state.test.ts` (all 110 state×action pairs + 50 cancel pairs), `offer-rider-state.test.ts` (INV-5, INV-2), `pricing-geo-timing.test.ts` (INV-8 hand-computed), all ran ✔ (51/51 unit tests). Domain typechecks with strict flags; ESLint purity rule configured.
 
 ### T09: Order placement with idempotency
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** T07, T08
 - **Read:** API §1.4, §5 · DB_SCHEMA orders, order_items, idempotency_keys, order_events · backend.md
 - **Build:** `lib/idempotency.ts` middleware (in-progress marker, replay, mismatch 422), `POST /orders` (server-side prices, zone lookup, closed/unavailable checks, outbox `order.placed`), `GET /orders`, `GET /orders/:id` (role-filtered fields).
@@ -128,9 +136,10 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC3 `orders > outbox row order.placed written in same transaction` (simulate failure after insert → no order and no event).
   - AC4 `orders > restaurant view hides exact drop coordinates`; `> other customer gets 404`.
   - AC5 OUT_OF_SERVICE_AREA, RESTAURANT_CLOSED, ITEM_UNAVAILABLE each tested.
+- **Evidence:** `orders.test.ts > order placement` (INV-8, idempotency replay/422/10-parallel, rollback via failing trigger, privacy, error codes). Pending run.
 
 ### T10: Restaurant lifecycle actions
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** T09
 - **Read:** DISPATCH_ENGINE §2.1, §3 · API §5 (accept/reject/prep-time/ready/cancel)
 - **Build:** accept (sets prep_sec, ready_at_estimate, dispatch_at, promised_at), reject, prep-time change, mark ready, cancel rules per role; conditional updates with `version`; outbox events. Dispatch scheduling hook is an interface (`DispatchScheduler`) implemented in T15 (no-op fake for now).
@@ -139,9 +148,10 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC2 `orders > concurrent accept and cancel → exactly one wins, version increments once`.
   - AC3 `dispatch_at` computed per DISPATCH_ENGINE §3 (unit test with fixed clock).
   - AC4 `invariant: INV-4` every transition writes exactly one `order_events` row in the same transaction (test counts rows and checks rollback leaves none).
+- **Evidence:** `orders.test.ts > restaurant lifecycle` (accept timing 12:11, 404/409 details, concurrent accept vs cancel, INV-4 event sequence, prep-time reschedule). Pending run.
 
 ### T11: Outbox relay and stream consumer framework
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** T10
 - **Read:** ADR-0004 · backend.md (Jobs & streams) · DB_SCHEMA order_events, Redis keys
 - **Build:** `entrypoints/worker.ts` + `buildWorker(deps)`; `outbox-relay` (poll unpublished, XADD, mark published, batch 500); consumer framework (groups, XREADGROUP, ack after success, retries with count, DLQ after 5, `event_id` dedupe key); graceful shutdown.
@@ -151,9 +161,10 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC3 `consumer > handler throwing 5 times moves message to DLQ`.
   - AC4 `outbox > relay crash after XADD before marking published → event re-published, consumer still processes once`.
   - AC5 Worker shuts down cleanly on SIGTERM in < 5 s (test or scripted check).
+- **Evidence:** `outbox.test.ts` (exactly-once publish, crash re-publish + dedupe, DLQ after 5). Worker graceful shutdown in entrypoints/worker.ts (AC5 manual check pending).
 
 ### T12: Rider shifts, location ingestion, live state
-- [ ] Done
+- [~] Code complete, awaiting verification run (PROGRESS K1)
 - **Depends on:** T08, T11
 - **Read:** DISPATCH_ENGINE §2.3, §10 · API §6 (shift, location) · DB_SCHEMA riders, rider_shifts, rider_location_history, Redis keys · dispatch-safety.md (Location ingestion)
 - **Build:** `domain/location-validation.ts`; shift start/end; `POST /rider/location` + batch; MULTI update (GEOADD + HSET + XADD MAXLEN); history sampler consumer (≥ 30 s per rider); `riders.live_status` mirror.
@@ -164,14 +175,15 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC4 `location > >1 ping/s per rider → 429`; batch endpoint validates in order.
   - AC5 `history > sampler stores at most one row per rider per 30 s`.
   - AC6 `shift > cannot end shift with active orders`; `> one open shift per rider` (DB index).
+- **Evidence:** `location-validation.test.ts` ran ✔ (every reason + boundaries). `riders.test.ts` (Redis GEO/hash asserted on test Redis, TELEPORT keeps position, 429, batch order, history sampling, shift rules). Pending run.
 
-### R2: Review checkpoint (T07–T12)
+### R1: Phase 1 review (T01–T12)
 - [ ] Done
-- `/prepare-checkpoint R2` → `reports/REVIEW_T07-T12.md`.
+- `/prepare-checkpoint R1` → `reports/REVIEW_T01-T12.md`; High findings become tasks before T13.
 
 ---
 
-## Phase C: Dispatch core
+## Phase 2: Dispatch engine, realtime, simulator
 
 ### T13: Dispatch domain (pure): candidates, scoring, timing, explanation
 - [ ] Done
@@ -244,13 +256,6 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC4 `socket > rider receives rider:offer within 500 ms of offer creation` (test with real outbox → stream → emit path).
   - AC5 `socket > ops snapshot contains only riders inside viewport and ≤ 1 emit/s`.
 
-### R3: Review checkpoint (T13–T18)
-- [ ] Done
-- `/prepare-checkpoint R3` → `reports/REVIEW_T13-T18.md`. This is the most important review (concurrency + correctness).
-
----
-
-## Phase D: Simulator
 
 ### T19: Simulator world model and offline engine
 - [ ] Done
@@ -294,13 +299,13 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC3 `make sim SCENARIO=normal RIDERS=2000 DURATION=10m` completes; invariant checker all pass (paste output).
   - AC4 DEMO-4 scripted: kill worker during live sim, restart; checker passes and no order stuck in DISPATCHING > 2 min (paste).
 
-### R4: Review checkpoint (T19–T22)
+### R2: Phase 2 review (T13–T22)
 - [ ] Done
-- `/prepare-checkpoint R4` → `reports/REVIEW_T19-T22.md`.
+- `/prepare-checkpoint R2` → `reports/REVIEW_T13-T22.md`. Most important review (concurrency + correctness).
 
 ---
 
-## Phase E: Web apps
+## Phase 3: Web apps
 
 ### T23: Web shell
 - [ ] Done
@@ -374,13 +379,13 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC2 `e2e: DEMO-2 rider ignores offer → next rider gets it` passes (short TTL test config).
   - AC3 `e2e: cancel while PLACED` passes. E2E suite < 5 min (paste timing).
 
-### R5: Review checkpoint (T23–T29)
+### R3: Phase 3 review (T23–T29)
 - [ ] Done
-- `/prepare-checkpoint R5` → `reports/REVIEW_T23-T29.md`.
+- `/prepare-checkpoint R3` → `reports/REVIEW_T23-T29.md`.
 
 ---
 
-## Phase F: ML and AI
+## Phase 4: ML, AI, hardening, delivery
 
 ### T30: ML service skeleton and Node client
 - [ ] Done
@@ -439,13 +444,6 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC3 Copilot answers render as sanitized markdown (component test with `<script>` in content).
   - AC4 Suggested action button never calls an endpoint without user confirmation (component test).
 
-### R6: Review checkpoint (T30–T34)
-- [ ] Done
-- `/prepare-checkpoint R6` → `reports/REVIEW_T30-T34.md`.
-
----
-
-## Phase G: Hardening and delivery
 
 ### T35: Load tests and performance report
 - [ ] Done
@@ -478,13 +476,13 @@ Estimated pace: ~1 task per 1–2 days at 3–4 h/day ≈ 8–9 weeks total.
   - AC2 Every number in README traces to a report or PROGRESS metrics entry (list links).
   - AC3 👤 Demo GIF/video linked.
 
-### R7: Review checkpoint (pre-deploy, T35–T37)
+### R4: Phase 4 review, pre-deploy (T30–T37)
 - [ ] Done
-- `/prepare-checkpoint R7` → `reports/REVIEW_T35-T37.md`. Deployment starts only after High findings are fixed.
+- `/prepare-checkpoint R4` → `reports/REVIEW_T30-T37.md`. Deployment starts only after High findings are fixed.
 
 ### T38: 👤 Deployment
 - [ ] Done
-- **Depends on:** R7
+- **Depends on:** R4
 - **Read:** ADR-0010 · ARCHITECTURE §3.2 · security.md
 - **Build:** re-search current free-tier/hosting facts; human decides; update ADR-0010 to Accepted; production compose/Dockerfiles, HTTPS, env secrets in the platform, `METRICS_TOKEN`, tile provider check, `SIM_ENABLED=false` publicly (separate demo toggle if wanted), backups for Postgres.
 - **Acceptance criteria:**

@@ -51,13 +51,21 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run it locally
 ```bash
-# prerequisites: Node 26 (nvm), Docker Desktop, Python 3.12
+# prerequisites: Node 26 (nvm; min 24.7), Docker Desktop running, Python 3.12 (Phase 4)
 make setup        # deps + .env
 make up           # postgres/postgis + redis (+ ml)
 make migrate && make seed
-make dev          # api :3000, worker, web :5173, ml :8001
+make dev          # api :3000 + worker (web :5173 and ml :8001 arrive in Phases 3–4)
+make check        # lint + typecheck + unit + integration tests (uses throwaway test containers)
+# later phases:
 make sim SCENARIO=normal RIDERS=2000   # live traffic
 make compare SCENARIO=dinner-spike SEEDS=5
+```
+Try the API (Phase 1):
+```bash
+TOKEN=$(curl -s localhost:3000/api/v1/auth/login -H 'content-type: application/json' \
+  -d '{"email":"customer1@demo.local","password":"<SEED_PASSWORD>"}' | jq -r .accessToken)
+curl -s "localhost:3000/api/v1/restaurants?lat=12.97&lng=77.6&limit=3" -H "authorization: Bearer $TOKEN" | jq
 ```
 Demo accounts (dev only): see `START_HERE.md`.
 
