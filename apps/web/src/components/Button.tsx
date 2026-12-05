@@ -3,7 +3,8 @@ import type { ButtonHTMLAttributes } from 'react';
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-100 disabled:text-muted',
+  // brand-700 background: white text needs ≥ 4.5:1 (brand-600 gave 3.55:1 in the Lighthouse audit).
+  primary: 'bg-brand-700 text-white hover:bg-brand-800 disabled:bg-brand-100 disabled:text-muted',
   secondary: 'bg-surface text-ink border border-line hover:bg-canvas disabled:text-muted',
   danger: 'bg-red-600 text-white hover:bg-red-700 disabled:bg-red-100 disabled:text-muted',
   ghost: 'text-ink hover:bg-canvas disabled:text-muted',

@@ -317,7 +317,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 ## Phase 3: Web apps
 
 ### T23: Web shell
-- [~] Verified except the Lighthouse score (AC4, second half): needs the `lighthouse` package (👤 approve the download)
+- [x] Done (verified 2026-12-05: `make check`, e2e, Lighthouse accessibility 100)
 - **Depends on:** T06, T18
 - **Read:** frontend.md · ARCHITECTURE §4.2 · API §1, §3, §10
 - **Build:** Vite 8 + React 19 + TS + Tailwind v4 + React Router + TanStack Query; `apiClient` (in-memory token, single refresh retry), socket client, auth pages, role guards + layouts, shared components (Badge, Table, Drawer, Countdown, MapBase with react-leaflet 5, Empty/Error/Loading states).
@@ -326,7 +326,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC2 Login as each demo role lands on the right area; wrong-role URL redirects (Playwright smoke).
   - AC3 Access token never written to localStorage/sessionStorage (test inspects storage).
   - AC4 `make lint typecheck` clean; Lighthouse accessibility ≥ 90 on login page (paste score).
-- **Evidence (so far):** AC1 `apps/web/test/api-client.test.ts` (token sent; 401 → one refresh → retry; refresh fails → session cleared + onSessionExpired, no loop; concurrent 401s share one refresh; envelope → ApiError; non-JSON error) and `countdown.test.tsx`. AC2 guard rules in `test/auth.test.tsx` (signed out → /login, wrong role → own area, `/` → home) + browser smoke `e2e/login-roles.spec.ts` (each demo role, wrong-role URL, reload restores session). AC3 `test/auth.test.tsx` + the e2e checks web storage stays empty. AC2/AC3 in the browser: `e2e/04-login-roles.spec.ts` (4 roles, wrong-role redirect after a full reload, web storage empty) green in 3 runs. AC4: `make lint typecheck` clean; Lighthouse pending.
+- **Evidence (so far):** AC1 `apps/web/test/api-client.test.ts` (token sent; 401 → one refresh → retry; refresh fails → session cleared + onSessionExpired, no loop; concurrent 401s share one refresh; envelope → ApiError; non-JSON error) and `countdown.test.tsx`. AC2 guard rules in `test/auth.test.tsx` (signed out → /login, wrong role → own area, `/` → home) + browser smoke `e2e/login-roles.spec.ts` (each demo role, wrong-role URL, reload restores session). AC3 `test/auth.test.tsx` + the e2e checks web storage stays empty. AC2/AC3 in the browser: `e2e/04-login-roles.spec.ts` (4 roles, wrong-role redirect after a full reload, web storage empty) green in 3 runs. AC4: `make lint typecheck` clean; Lighthouse 12.6.0 on the production build (`vite preview`, `/login`): first run **91** (one failure: white on brand-600 primary button = 3.55:1), fixed by using brand-700 for primary buttons app-wide → **accessibility 100**, best practices 96 (only the expected console error from the signed-out `/auth/refresh` probe). Report `reports/lighthouse/T23-login.html`.
 
 ### T24: Customer app
 - [x] Done (verified 2026-12-05: `make check` green + e2e green)

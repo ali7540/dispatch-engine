@@ -5,3 +5,5 @@ services/ml
 *.md
 *.jsonl
 package-lock.json
+# Generated tool reports (kept byte-for-byte as evidence)
+reports/lighthouse/
