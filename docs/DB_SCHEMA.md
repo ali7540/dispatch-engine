@@ -259,6 +259,14 @@ Filled `actual_sec` when AT_PICKUP. Index `(model_version, created_at)` → onli
 | `offers (sent_at)` | acceptance-rate time series |
 | `alerts (created_at DESC, id DESC)` | `GET /ops/alerts` and the API's live alert relay |
 
+### Migration 0005 — online ETA (T31)
+`eta_predictions` gains `distance_m` (rider→restaurant straight-line metres from the decision record), `baseline_sec` (heuristic for the same leg) and `arrived_at` (set with `actual_sec` at AT_PICKUP). One row per accepted, non-batched offer.
+| Index | Query served |
+|---|---|
+| `(rider_id, arrived_at DESC) WHERE actual_sec IS NOT NULL` | `rider_speed_7d` feature at dispatch time |
+| `(arrived_at) WHERE actual_sec IS NOT NULL` | `city_speed_60m` feature; online accuracy (`/ops/analytics/eta-accuracy`) |
+| `(order_id, rider_id) WHERE actual_sec IS NULL` | filling the actual at AT_PICKUP |
+
 ## Change log
 | Date | Migration | Change |
 |---|---|---|
@@ -267,3 +275,4 @@ Filled `actual_sec` when AT_PICKUP. Index `(model_version, created_at)` → onli
 | 2026-12-05 | 0003_event_sequence | `order_events.seq` identity column; timeline + relay ordered by seq (E005) |
 | 2026-11-30 | 0002_grants | dispatch_app DML grants + default privileges; roles created by infra/postgres/init/01-roles.sh |
 | 2026-12-05 | 0004_analytics_indexes | Analytics + ops order-list indexes (T27/T28) |
+| 2026-12-06 | 0005_eta_online | eta_predictions: distance_m, baseline_sec, arrived_at + indexes (T31) |

@@ -56,6 +56,7 @@ export class HttpMlClient implements MlClient {
           dow: i.dow,
           zoneId: i.zoneId ?? null,
           riderSpeed7d: i.riderSpeed7d ?? null,
+          citySpeed60m: i.citySpeed60m ?? null,
         })),
       };
       const res = await this.call<{ modelVersion: string; seconds: number[] }>('eta', '/predict/eta', body);

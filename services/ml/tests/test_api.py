@@ -2,6 +2,7 @@
 
 from fastapi.testclient import TestClient
 
+from app.schemas import EtaItem
 from tests.conftest import TOKEN
 
 AUTH = {"X-ML-Token": TOKEN}
@@ -62,3 +63,26 @@ def test_validation(client: TestClient) -> None:
     assert (
         client.post("/predict/eta", json={"items": [{**ITEM, "extra": 1}]}, headers=AUTH).status_code == 422
     )
+
+
+def test_trained_model_serves_with_its_version_and_beats_nothing_silly(tmp_path: object) -> None:
+    """The committed artifact loads, answers 50 items, returns its version, and stays near the baseline scale."""
+    from pathlib import Path
+
+    from app.main import create_app
+    from app.predictors import BaselineEta, load_eta
+    from app.settings import Settings
+
+    models = Path(__file__).resolve().parent.parent / "models"
+    eta = load_eta(models)
+    assert eta.version.startswith("eta-hgb-")
+    app = create_app(Settings(ML_SERVICE_TOKEN=TOKEN), eta=eta)  # type: ignore[call-arg]
+    items = [
+        {**ITEM, "fromLat": 12.95 + k * 0.001, "riderSpeed7d": 5.0, "citySpeed60m": 5.4} for k in range(50)
+    ]
+    with TestClient(app) as c:
+        res = c.post("/predict/eta", json={"items": items}, headers=AUTH)
+    assert res.status_code == 200 and res.json()["modelVersion"] == eta.version
+    base = BaselineEta().predict([EtaItem.model_validate(i) for i in items])
+    for got, b in zip(res.json()["seconds"], base, strict=True):
+        assert 0.3 * b <= got <= 3 * b

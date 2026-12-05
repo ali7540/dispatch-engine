@@ -54,9 +54,13 @@ def latest_version_dir(models_dir: Path, name: str) -> Path | None:
 
 
 def load_eta(models_dir: Path) -> EtaPredictor:
-    """Baseline until a trained ETA artifact exists (added in T31)."""
-    del models_dir
-    return BaselineEta()
+    """Newest trained ETA artifact, else the baseline."""
+    found = latest_version_dir(models_dir, "eta")
+    if found is None:
+        return BaselineEta()
+    from app.eta_model import TrainedEta  # imports sklearn only when a model exists
+
+    return TrainedEta.load(found)
 
 
 def load_demand(models_dir: Path) -> DemandPredictor:

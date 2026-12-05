@@ -9,7 +9,8 @@
     "live": "tsx --env-file=../../.env src/cli/live.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run",
+    "history": "tsx src/cli/history.ts"
   },
   "dependencies": {
     "@de/shared": "*",

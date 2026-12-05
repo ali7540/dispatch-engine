@@ -50,6 +50,12 @@ For 10 random test answers the human rates helpfulness 1–5 and notes problems;
 
 Checks: time-based split; leakage test (features computed only from data before prediction time); results with data range + seed; online MAE from `eta_predictions` after enabling.
 
+### ETA model notes (2026-12-06, T31)
+- First model (geometry, time, zone, `rider_speed_7d`): test MAE 120.9 → 112.4 s (−7 %), **target not met**. Clear test day −20 %, rain day −2 %: nothing in the inputs said it was raining.
+- Added `city_speed_ratio_60m` (speed of legs that finished in the last hour): test MAE 120.9 → 57.0 s (−52.9 %), p90 278 → 124 s → **target met** (`evals/ml/results.md`).
+- Honest caveat: simulator rain slows every rider uniformly, so "recent city speed" is an unusually clean signal here; real-world gains would be smaller. All data is synthetic.
+- `ML_ETA_ENABLED` stays **false** until the human approves (ai-safety.md).
+
 ## 4. Dispatch strategy eval (simulator)
 `make compare SCENARIO=<s> SEEDS=5` for `normal`, `dinner-spike`, `rider-shortage`.
 Hypotheses (to be **measured, not assumed**): SMART reduces avg food wait and rider wait at restaurant vs NEAREST, with p90 delivery time not worse. Report whatever happens, including if SMART loses on a metric; then explain why.

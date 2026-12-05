@@ -49,6 +49,15 @@ export const SCENARIOS: Record<string, Scenario> = {
     description: 'No GPS from zone Z06 between 19:30 and 19:35',
     gpsOutage: { zoneIndex: 5, fromLocal: '19:30', toLocal: '19:35' },
   },
+  /** A whole service day (lunch + dinner peaks), used by `make sim-history` to build ML training data. */
+  'full-day': {
+    ...base,
+    name: 'full-day',
+    description: '10:00–23:00, 2,000 riders (ML history)',
+    startLocal: '10:00',
+    durationMin: 780,
+    warmupMin: 0,
+  },
   /** Small and fast, used by tests. */
   tiny: {
     ...base,

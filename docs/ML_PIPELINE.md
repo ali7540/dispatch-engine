@@ -5,16 +5,20 @@ Service: `services/ml` (Python 3.12, FastAPI). Rules: `.claude/rules/ai-safety.m
 ## 1. Honest framing
 All training data comes from the simulator (`SIMULATOR.md`), which has known speed and demand patterns plus noise. The models learn those patterns. That's still worth showing, because the pipeline, the baselines, time-based validation, serving with fallbacks and online monitoring are the real skills. README and EVAL.md must say "synthetic data".
 
-## 2. Data export
-`make ml-export` → `training/export.py` reads (dev DB, read-only connection) and writes Parquet to `services/ml/data/` (git-ignored):
-- `pickup_legs.parquet`: one row per assigned order: `order_id, rider_id, from_lat, from_lng (rider position at assignment), to_lat, to_lng (restaurant), assigned_at, at_pickup_at, actual_sec, zone_id, hour, dow, rider_speed_7d, haversine_m`
-- `zone_demand.parquet`: orders per `pickup_zone_id` per 15-min bucket (zero-filled), with `hour, dow, is_weekend`, scenario tags.
-
-Data volume target: ≥ 14 simulated days (offline compare mode can generate this in minutes, `make sim-history DAYS=14`).
+## 2. Data
+- `make sim-history DAYS=14` (simulator `full-day` scenario, 10:00–23:00, same 2,000-rider fleet every day, weekends ×1.25 demand, every 5th day rain) writes `services/ml/data/` (git-ignored):
+  - `pickup_legs.csv`: one clean rider→restaurant leg per row: `order_id, rider_id, zone_id, from_lat, from_lng, to_lat, to_lng, assigned_at, at_pickup_at, actual_sec, weather` (`weather` is for analysis only, never a feature).
+  - `zone_demand.csv`: orders per pickup zone per 15-min bucket, zero-filled over service hours.
+  CSV, not Parquet: the simulator is TypeScript and stays dependency-free; pandas reads both.
+- `make ml-export` reads the **dev** DB in a read-only transaction and writes `live_zone_demand.csv` + `live_eta_legs.csv` (finished `eta_predictions`). Live legs store the trip distance, not the rider's start point, so the ETA model trains on simulator history; live legs are for monitoring and a future distance-based retrain.
 
 ## 3. ETA model (FR-ML-1)
 - **Target:** `actual_sec` rider → restaurant.
-- **Features:** `haversine_m, log_haversine, hour (cyclical sin/cos), dow, is_weekend, zone_id (category), rider_speed_7d, zone_hour_median_speed`. No feature from after `assigned_at`.
+- **Features** (`app/eta_features.py`, shared by training and serving): `log_haversine, hour_sin/cos, dow, is_weekend, is_peak, zone (category), rider_speed_7d, rider_speed_ratio, city_speed_ratio_60m`.
+  - `rider_speed_7d`: ratio of sums (road m / s) over the rider's legs that **ended** in the 7 days before assignment.
+  - `city_speed_ratio_60m`: same over **all** legs that ended in the 60 min before assignment, divided by the hour's normal speed ("conditions now": rain, traffic).
+  - Both use strict as-of joins (`at_pickup_at < assigned_at`); `tests/test_features.py` proves no leakage. In production the Node side computes both from `eta_predictions` (migration 0005).
+- **Target:** `log(actual / baseline)` — the model learns a multiplicative correction of the heuristic (loss: absolute error).
 - **Baseline:** heuristic `haversine × 1.35 / zone_hour_median_speed` (same as the Node fallback; implemented identically in both languages, with a shared fixture test so they agree).
 - **Model:** scikit-learn `HistGradientBoostingRegressor` (LightGBM needs the `libomp` system library, not installed on the build machine; PROGRESS 2026-12-06). Same algorithm family (histogram gradient boosting).
 - **Split:** by time: train days 1..N−3, validation N−2, test last 2 days. Hyper-parameters tuned on validation only.

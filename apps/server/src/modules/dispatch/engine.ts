@@ -21,7 +21,7 @@ import {
 } from '../../domain/dispatch/estimates.ts';
 import { HEURISTIC_VERSION } from '../../clients/ml/types.ts';
 import type { RiderCandidate } from '../../domain/dispatch/types.ts';
-import type { LatLng } from '../../domain/geo.ts';
+import { DETOUR_FACTOR, type LatLng } from '../../domain/geo.ts';
 import { decisionRecord } from '../../domain/dispatch/explain.ts';
 import { rankCandidates } from '../../domain/dispatch/scoring.ts';
 import type { OrderToDispatch } from '../../domain/dispatch/types.ts';
@@ -36,6 +36,7 @@ import { applyOrderTransition } from '../orders/transition.ts';
 import { completeTask, confirmRider, rebuildRiderState, releaseRider, reserveRider } from '../riders/live-ops.ts';
 import { searchEligible } from './candidate-search.ts';
 import * as repo from './repo.ts';
+import * as etaRepo from '../eta/repo.ts';
 
 export type DispatchEngine = ReturnType<typeof createDispatchEngine>;
 
@@ -77,13 +78,33 @@ export function createDispatchEngine(deps: AppDeps) {
   async function pickupEtas(
     riders: readonly RiderCandidate[],
     pickup: LatLng,
+    zoneId: string,
     now: Date,
   ): Promise<{ byRider: Map<string, number>; modelVersion: string }> {
     if (!deps.settings.mlEtaEnabled || riders.length === 0)
       return { byRider: new Map(), modelVersion: HEURISTIC_VERSION };
     const hour = istHourOf(now);
     const dow = istDowOf(now);
-    const res = await deps.ml.predictEta(riders.map((r) => ({ from: r.position, to: pickup, hour, dow })));
+    // The model's two live features (T31): each rider's speed over 7 days and the city's over the last hour.
+    const [speeds, city] = await Promise.all([
+      etaRepo.riderSpeeds7d(
+        db,
+        riders.map((r) => r.riderId),
+        now,
+      ),
+      etaRepo.citySpeed60m(db, now),
+    ]);
+    const res = await deps.ml.predictEta(
+      riders.map((r) => ({
+        from: r.position,
+        to: pickup,
+        hour,
+        dow,
+        zoneId,
+        riderSpeed7d: speeds.get(r.riderId) ?? null,
+        citySpeed60m: city,
+      })),
+    );
     return { byRider: new Map(riders.map((r, i) => [r.riderId, res.seconds[i]!])), modelVersion: res.modelVersion };
   }
 
@@ -167,7 +188,7 @@ export function createDispatchEngine(deps: AppDeps) {
     const dropKm = roadKm(order.pickup, order.drop);
     const speed = speedFor(istHourOf(now));
     // Pickup ETAs: the ML model when enabled (one batch call, never throws), else the heuristic (ADR-0008).
-    const eta = await pickupEtas(eligible, order.pickup, now);
+    const eta = await pickupEtas(eligible, order.pickup, order.pickupZoneId, now);
     const ranked = rankCandidates(config.strategy, eligible, target, now, config.weights, (r) => ({
       etaPickupSec: eta.byRider.get(r.riderId) ?? heuristicEtaSec(r.position, order!.pickup, speed),
       pAccept: acceptanceProbability({
@@ -308,6 +329,18 @@ export function createDispatchEngine(deps: AppDeps) {
           patch: { assignedRiderId: riderId, assignedAt: now, riderPayoutPaise: offer.payoutPaise },
           payload: { riderId, offerId },
         });
+        // Online ETA monitoring (T31): what we predicted for this rider's trip to the restaurant.
+        const rec = offer.decisionId ? await repo.candidateInDecision(tx, offer.decisionId, riderId) : null;
+        if (rec && !rec.candidate.isBatch)
+          await etaRepo.recordPrediction(tx, {
+            orderId: offer.orderId,
+            riderId,
+            predictedSec: Math.round(rec.candidate.etaPickupSec),
+            baselineSec: Math.round((rec.candidate.distanceM * DETOUR_FACTOR) / speedFor(istHourOf(rec.decidedAt))),
+            distanceM: rec.candidate.distanceM,
+            modelVersion: rec.etaModelVersion,
+            at: now,
+          });
       });
       await jobs.cancel(jobIds.offerExpiry(offer.id));
       if ((await confirmRider(redis, riderId, offer.id)) === null) {

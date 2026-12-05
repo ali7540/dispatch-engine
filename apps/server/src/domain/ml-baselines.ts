@@ -13,6 +13,8 @@ export interface EtaItem {
   dow: number;
   zoneId?: string;
   riderSpeed7d?: number | null;
+  /** City-wide road m/s over legs that finished in the last hour ("conditions now"), T31. */
+  citySpeed60m?: number | null;
 }
 
 /** ETA baseline: haversine × detour factor / hour-of-day speed (ML_PIPELINE §3). */

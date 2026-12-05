@@ -19,6 +19,11 @@ export function analyticsRoutes(deps: AppDeps): Router {
     res.json(await svc.timeseries(parseQuery(TimeseriesQuery, req)));
   });
 
+  r.get('/ops/analytics/eta-accuracy', ...opsOnly, async (req, res) => {
+    const { from, to } = parseQuery(AnalyticsQuery, req);
+    res.json(await svc.etaAccuracy({ from, to }));
+  });
+
   r.get('/ops/config/dispatch', ...opsOnly, async (_req, res) => {
     res.json(await svc.config());
   });

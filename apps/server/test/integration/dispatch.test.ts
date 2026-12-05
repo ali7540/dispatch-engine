@@ -325,6 +325,8 @@ describe('ML ETA (T30)', () => {
       const [d] = await dispatchRepo.decisionsForOrder(t.deps.db, orderId);
       expect(d!.modelVersions.eta).toBe('eta-test-v7');
       expect(fake.etaCalls).toHaveLength(1);
+      // Live features are sent (none recorded yet in this test DB → nulls, which the model treats as unknown).
+      expect(fake.etaCalls[0]![0]).toMatchObject({ riderSpeed7d: null, citySpeed60m: null, zoneId: r.zoneId });
       expect(d!.candidates[0]!.etaPickupSec).toBe(Math.round(baselineEtaSec(fake.etaCalls[0]![0]!) * 1.5));
     });
   });

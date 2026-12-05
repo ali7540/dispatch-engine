@@ -8,6 +8,7 @@ import { startConsumer } from '../../src/events/consumer.ts';
 import { sweepStaleRiders } from '../../src/jobs/sweeper.ts';
 import { uuidv7 } from '../../src/lib/ids.ts';
 import { keys } from '../../src/redis/keys.ts';
+import * as etaRepo from '../../src/modules/eta/repo.ts';
 import * as dispatchRepo from '../../src/modules/dispatch/repo.ts';
 import { createTestContext, type TestContext } from '../helpers/deps.ts';
 import {
@@ -293,5 +294,43 @@ describe('customer tracking (T24)', () => {
     expect((await track(s.r.owner, s.orderId)).status).toBe(403);
     expect((await track(s.customer, 'not-a-uuid')).status).toBe(400);
     expect((await request(t.app).get(api(`/orders/${s.orderId}/tracking`))).status).toBe(401);
+  });
+});
+
+describe('online ETA (T31)', () => {
+  it('accept writes the prediction, arrival fills the actual; speeds and accuracy come from those rows', async () => {
+    const s = await assigned();
+    const pred = await t.deps.db.query(
+      `SELECT predicted_sec, baseline_sec, distance_m, model_version, actual_sec FROM eta_predictions WHERE order_id = $1`,
+      [s.orderId],
+    );
+    expect(pred.rows).toHaveLength(1);
+    expect(pred.rows[0]).toMatchObject({ model_version: 'heuristic', actual_sec: null });
+    expect(pred.rows[0].predicted_sec).toBe(pred.rows[0].baseline_sec); // heuristic dispatch: same number
+    expect(pred.rows[0].distance_m).toBeGreaterThan(500);
+
+    t.clock.advance(240_000);
+    await moveRider(t, s.rider.id, north(MG_ROAD, 30));
+    await step(s.rider, s.orderId, 'arrived-pickup');
+    const done = await t.deps.db.query(`SELECT actual_sec, arrived_at FROM eta_predictions WHERE order_id = $1`, [
+      s.orderId,
+    ]);
+    expect(done.rows[0].actual_sec).toBe(240);
+
+    const later = new Date(t.clock.now().getTime() + 1000);
+    const road = pred.rows[0].distance_m * 1.35;
+    const speeds = await etaRepo.riderSpeeds7d(t.deps.db, [s.rider.id], later);
+    expect(speeds.get(s.rider.id)).toBeCloseTo(road / 240, 6);
+    expect(await etaRepo.citySpeed60m(t.deps.db, later)).toBeCloseTo(road / 240, 6);
+    expect(await etaRepo.citySpeed60m(t.deps.db, new Date(later.getTime() + 3600_000))).toBeNull();
+
+    const ops = await makeUser(t, 'ops');
+    const acc = await request(t.app)
+      .get(api(`/ops/analytics/eta-accuracy?to=${new Date(later.getTime() + 60_000).toISOString()}`))
+      .set('authorization', `Bearer ${ops.token}`);
+    expect(acc.status).toBe(200);
+    expect(acc.body.items).toEqual([
+      expect.objectContaining({ modelVersion: 'heuristic', n: 1, maeSec: Math.abs(pred.rows[0].predicted_sec - 240) }),
+    ]);
   });
 });

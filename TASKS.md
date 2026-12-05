@@ -418,7 +418,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC5 `dispatch > works with ML service down` (integration).
 
 ### T31: ETA model
-- [ ] Done
+- [~] Done except AC3's 👤 step (approve enabling `ML_ETA_ENABLED`, then re-run the compare report with the model) — verified 2026-12-06
+- **Evidence:** AC1 `services/ml/tests/test_features.py` (rider speed uses only legs that ended before assignment; a leg ending exactly at assignment is excluded; features unchanged when future rows change; city speed only counts the last 60 min). AC2 `evals/ml/results.md` row via `make ml-eval`: 14 simulated days (166,214 legs), test days 2026-12-13/14, baseline MAE 120.9 s → model 57.0 s (−52.9 %), p90 278.0 → 124.4 s → **target met**; the first model without the live city-speed feature only reached −7 % (recorded in EVAL.md notes). AC3 flag stays off pending approval. AC4 trained model through the Node client → uvicorn, 50 items × 500 calls: **p50 4.7 ms, p95 11.1 ms**. Also: `eta_predictions` written on accept / completed at AT_PICKUP (`delivery.test.ts > online ETA (T31)`), live features sent to the model (`dispatch.test.ts > ML ETA (T30)`), `GET /ops/analytics/eta-accuracy`, `make sim-history` / `ml-train-eta` / `ml-eval` / `ml-export`, artifact `models/eta/eta-hgb-202612051838` (383 KB).
 - **Depends on:** T30, T20
 - **Read:** ML_PIPELINE §2–3 · EVAL §3 · ai-safety.md
 - **Build:** `make sim-history DAYS=14`, `make ml-export`, `training/features.py`, `train_eta.py`, `evaluate.py`; artifact + meta; serve model; `eta_predictions` writes + actual fill at AT_PICKUP; flag `ML_ETA_ENABLED`.

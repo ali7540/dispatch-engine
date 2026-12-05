@@ -5,6 +5,7 @@ import type {
   AnalyticsSummary,
   DispatchConfigView,
   DispatchWeights,
+  EtaAccuracy,
   Timeseries,
   TimeseriesMetric,
   UpdateDispatchConfigRequest,
@@ -15,6 +16,7 @@ import { AppError } from '../../lib/errors.ts';
 import { decodeCursor, encodeCursor } from '../../lib/http.ts';
 import { keys } from '../../redis/keys.ts';
 import * as dispatchRepo from '../dispatch/repo.ts';
+import * as etaRepo from '../eta/repo.ts';
 import * as repo from './repo.ts';
 
 /** Analytics answers may be up to 30 s old (TASKS T28); keeps dashboards cheap when many ops tabs are open. */
@@ -109,6 +111,22 @@ export function createAnalyticsService(deps: AppDeps) {
           points.push({ t: new Date(t).toISOString(), value: round(byT.get(t) ?? fill, 2) });
         return { metric: q.metric, bucket: q.bucket, points };
       });
+    },
+
+    /** Online ETA accuracy (legs that reached the restaurant in the range), per model version. */
+    async etaAccuracy(q: { from?: string | undefined; to?: string | undefined }): Promise<EtaAccuracy> {
+      const r = range(q);
+      const rows = await etaRepo.accuracy(db, r.from, r.to);
+      return {
+        from: r.from.toISOString(),
+        to: r.to.toISOString(),
+        items: rows.map((x) => ({
+          modelVersion: x.model_version,
+          n: x.n,
+          maeSec: x.mae_sec,
+          baselineMaeSec: x.baseline_mae_sec,
+        })),
+      };
     },
 
     async config(): Promise<DispatchConfigView> {

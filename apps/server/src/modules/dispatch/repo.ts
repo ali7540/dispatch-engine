@@ -27,6 +27,7 @@ export async function getConfig(db: Queryable): Promise<DispatchConfig> {
 export interface DispatchOrder {
   id: string;
   restaurantId: string;
+  pickupZoneId: string;
   status: OrderStatus;
   version: number;
   foodReadyAt: Date | null;
@@ -44,6 +45,7 @@ export interface DispatchOrder {
 type RawOrder = {
   id: string;
   restaurant_id: string;
+  pickup_zone_id: string;
   status: OrderStatus;
   version: number;
   food_ready_at: Date | null;
@@ -63,7 +65,7 @@ type RawOrder = {
 export async function findDispatchOrder(db: Queryable, id: string): Promise<DispatchOrder | null> {
   const r = await one<RawOrder>(
     db,
-    `SELECT o.id, o.restaurant_id, o.status, o.version, o.food_ready_at, ${latLngSql('o.pickup_location', 'pickup')}, ${latLngSql('o.drop_location', 'drop')},
+    `SELECT o.id, o.restaurant_id, o.pickup_zone_id, o.status, o.version, o.food_ready_at, ${latLngSql('o.pickup_location', 'pickup')}, ${latLngSql('o.drop_location', 'drop')},
             COALESCE(o.food_ready_at, o.ready_at_estimate, o.placed_at) AS ready_at, o.dispatch_attempts, o.auto_retries,
             o.excluded_rider_ids, o.assigned_rider_id, r.name AS restaurant_name, z.name AS drop_zone_name
        FROM orders o JOIN restaurants r ON r.id = o.restaurant_id JOIN zones z ON z.id = o.drop_zone_id
@@ -74,6 +76,7 @@ export async function findDispatchOrder(db: Queryable, id: string): Promise<Disp
     r && {
       id: r.id,
       restaurantId: r.restaurant_id,
+      pickupZoneId: r.pickup_zone_id,
       status: r.status,
       version: r.version,
       foodReadyAt: r.food_ready_at,
@@ -354,4 +357,22 @@ export async function insertAudit(
       a.at,
     ],
   );
+}
+
+/** The stored candidate record of one rider in one decision (for the ETA prediction row, T31). */
+export async function candidateInDecision(
+  db: Queryable,
+  decisionId: string,
+  riderId: string,
+): Promise<{ candidate: CandidateRecord; etaModelVersion: string; decidedAt: Date } | null> {
+  const r = await one<{ candidate: CandidateRecord | null; eta: string | null; decided_at: Date }>(
+    db,
+    `SELECT (SELECT c FROM jsonb_array_elements(candidates) c WHERE c->>'riderId' = $2 LIMIT 1) AS candidate,
+            model_versions->>'eta' AS eta, decided_at
+       FROM dispatch_decisions WHERE id = $1`,
+    [decisionId, riderId],
+  );
+  return r?.candidate
+    ? { candidate: r.candidate, etaModelVersion: r.eta ?? 'heuristic', decidedAt: r.decided_at }
+    : null;
 }

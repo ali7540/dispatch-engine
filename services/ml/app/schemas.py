@@ -20,6 +20,8 @@ class EtaItem(Wire):
     zone_id: str | None = None
     # Explicit alias: to_camel would give "riderSpeed7D", but the Node client sends "riderSpeed7d".
     rider_speed7d: float | None = Field(default=None, ge=0, le=30, alias="riderSpeed7d")
+    # City-wide m/s over legs that ended in the last 60 min (computed by the Node side), T31.
+    city_speed60m: float | None = Field(default=None, ge=0, le=30, alias="citySpeed60m")
 
 
 class EtaRequest(Wire):

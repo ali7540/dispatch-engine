@@ -14,3 +14,8 @@ python_version = "3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[[tool.mypy.overrides]]
+# scikit-learn and joblib ship no type information; everything around them stays strict.
+module = ["sklearn.*", "joblib"]
+ignore_missing_imports = true

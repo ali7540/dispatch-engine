@@ -53,6 +53,28 @@ export interface SimOptions {
   weights?: Weights;
   /** SMART only: expected rider→restaurant time used to time dispatch (server default 420 s). */
   expectedPickupEtaSec?: number;
+  /** Seed for the city and the rider fleet (default: `seed`). Same value on every day of a history run =
+   *  the same riders with the same personal speeds, as in a real fleet (ML training data, T31). */
+  fleetSeed?: number;
+  /** Shifts the whole run by this many days (history runs: real dates and weekdays). */
+  dayOffset?: number;
+  /** Optional observers for training-data export (`make sim-history`). They never change the run. */
+  recorder?: SimRecorder;
+}
+
+export interface PickupLeg {
+  orderId: string;
+  riderId: string;
+  zoneId: string;
+  from: LatLng;
+  to: LatLng;
+  assignedAt: number;
+  arriveAt: number;
+}
+
+export interface SimRecorder {
+  pickupLeg?(leg: PickupLeg): void;
+  orderPlaced?(o: { orderId: string; zoneId: string; placedAt: number }): void;
 }
 
 type OrderState =
@@ -172,9 +194,12 @@ export function runSimulation(opts: SimOptions): SimResult {
   // Independent random streams: demand and setup are identical for every strategy with the same seed,
   // so NEAREST vs SMART see exactly the same orders and riders (a paired comparison).
   const demandRng = new SeededRng(opts.seed * 7919 + 1);
-  const setupRng = new SeededRng(opts.seed * 7919 + 2);
+  const fleetSeed = opts.fleetSeed ?? opts.seed;
+  const setupRng = new SeededRng(fleetSeed * 7919 + 2);
   const rng = new SeededRng(opts.seed * 7919 + 3); // rider behaviour + travel noise
-  const world = buildWorld({ seed: opts.seed, riders: scenario.riders });
+  const world = buildWorld({ seed: fleetSeed, riders: scenario.riders });
+  const dayMs = (opts.dayOffset ?? 0) * 86_400_000;
+  const at = (hhmm: string) => localToEpochMs(hhmm) + dayMs;
   const zoneById = new Map(world.zones.map((z) => [z.id, z]));
   const queue = new EventQueue<Ev>();
   const grid = new GridIndex();
@@ -182,7 +207,7 @@ export function runSimulation(opts: SimOptions): SimResult {
   const riders = new Map<string, SimRider>();
   const violations: string[] = [];
 
-  const start = localToEpochMs(scenario.startLocal);
+  const start = at(scenario.startLocal);
   const end = start + scenario.durationMin * 60_000;
   const measureFrom = start + scenario.warmupMin * 60_000;
   const hardStop = end + 90 * 60_000;
@@ -261,8 +286,8 @@ export function runSimulation(opts: SimOptions): SimResult {
   const outageZone = scenario.gpsOutage ? world.zones[scenario.gpsOutage.zoneIndex] : undefined;
   const inOutage = (p: LatLng, t: number): boolean => {
     if (!scenario.gpsOutage || !outageZone) return false;
-    const from = localToEpochMs(scenario.gpsOutage.fromLocal);
-    const to = localToEpochMs(scenario.gpsOutage.toLocal);
+    const from = at(scenario.gpsOutage.fromLocal);
+    const to = at(scenario.gpsOutage.toLocal);
     if (t < from || t >= to) return false;
     const [sw, , ne] = [outageZone.ring[0]!, outageZone.ring[1]!, outageZone.ring[2]!];
     return inBBox(p, { minLat: sw.lat, minLng: sw.lng, maxLat: ne.lat, maxLng: ne.lng });
@@ -416,6 +441,17 @@ export function runSimulation(opts: SimOptions): SimResult {
         // Idle rider (or a batch whose rider is already heading there): go to the restaurant.
         const arrive = travel(rd, o.pickup);
         queue.push({ t: arrive, type: 'ARRIVE_PICKUP', riderId: rd.id, restaurantId: o.restaurant.id });
+        // A clean rider→restaurant leg (rider was not heading elsewhere): training data for the ETA model.
+        if (rd.orders.length === 1)
+          opts.recorder?.pickupLeg?.({
+            orderId: o.id,
+            riderId: rd.id,
+            zoneId: o.restaurant.zoneId,
+            from: rd.move!.from,
+            to: o.pickup,
+            assignedAt: now,
+            arriveAt: arrive,
+          });
       }
     } else {
       rd.status = restingStatus(rd);
@@ -456,15 +492,14 @@ export function runSimulation(opts: SimOptions): SimResult {
       case 'ORDER_PLACED': {
         if (now >= end) break;
         const spike =
-          scenario.spike &&
-          now >= localToEpochMs(scenario.spike.fromLocal) &&
-          now < localToEpochMs(scenario.spike.toLocal)
+          scenario.spike && now >= at(scenario.spike.fromLocal) && now < at(scenario.spike.toLocal)
             ? scenario.spike.multiplier
             : 1;
         const perMs = (scenario.baseOrdersPerHour * demandCurve(localHourOf(now)) * spike) / 3_600_000;
         const restaurant = pickRestaurant(demandRng.next());
         const id = `o${++orderSeq}`;
         openOrders++;
+        opts.recorder?.orderPlaced?.({ orderId: id, zoneId: restaurant.zoneId, placedAt: now });
         orders.set(id, {
           id,
           restaurant,

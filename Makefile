@@ -89,8 +89,15 @@ sim: ## live simulation against the running API (SCENARIO, RIDERS, MINUTES, PREP
 	npm run live -w @de/simulator -- --scenario $(or $(SCENARIO),normal) --riders $(or $(RIDERS),200) --minutes $(or $(MINUTES),25) --prep $(or $(PREP),5-10)
 compare: ## offline NEAREST vs SMART reports into reports/ (SCENARIOS, SEEDS)
 	npm run compare -w @de/simulator -- --scenarios $(or $(SCENARIOS),normal,dinner-spike,rider-shortage) --seeds $(or $(SEEDS),5)
-sim-history: ; @echo "not implemented yet (T31)"
+sim-history: ## ML training data from the offline simulator: N full days, same fleet (DAYS=14)
+	npm run history -w @de/simulator -- --days $(or $(DAYS),14)
 loadtest: ; @echo "not implemented yet (T35)"
 eval: ; @echo "not implemented yet (T34)"
 seed-eval: ; @echo "not implemented yet (T33)"
-ml-export ml-train-eta ml-train-demand ml-eval: ; @echo "not implemented yet (T31/T32)"
+ml-train-eta: ## Train the pickup-ETA model on services/ml/data (make sim-history first)
+	$(ML)/python -m training.train_eta
+ml-eval: ## Append the newest models' held-out results + verdict to evals/ml/results.md
+	$(ML)/python -m training.evaluate
+ml-export: ## Export live demand + finished ETA legs from the DEV database (read-only) to services/ml/data/live_*.csv
+	cd services/ml && .venv/bin/python -m training.export --env-file ../../.env
+ml-train-demand: ; @echo "not implemented yet (T32)"

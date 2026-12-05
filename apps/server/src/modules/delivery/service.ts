@@ -7,6 +7,7 @@ import { GPS_STALE_SEC } from '../../domain/dispatch/config.ts';
 import { haversineM } from '../../domain/geo.ts';
 import type { OrderAction } from '../../domain/order-state.ts';
 import { notFound } from '../../lib/errors.ts';
+import * as etaRepo from '../eta/repo.ts';
 import * as orders from '../orders/repo.ts';
 import { applyOrderTransition } from '../orders/transition.ts';
 import { completeTask } from '../riders/live-ops.ts';
@@ -40,8 +41,8 @@ export function createDeliveryService(deps: AppDeps) {
         live.lastPingAt != null &&
         now.getTime() - live.lastPingAt <= GPS_STALE_SEC * 1000;
       const here = fresh ? { lat: live!.lat!, lng: live!.lng! } : null;
-      await withTx(db, (tx) =>
-        applyOrderTransition(tx, order, action, {
+      await withTx(db, async (tx) => {
+        await applyOrderTransition(tx, order, action, {
           actor: 'rider',
           userId: riderId,
           requestId,
@@ -51,8 +52,9 @@ export function createDeliveryService(deps: AppDeps) {
           ...(here
             ? { distanceToPickupM: haversineM(here, order.pickup), distanceToDropM: haversineM(here, order.drop) }
             : {}),
-        }),
-      );
+        });
+        if (action === 'arrivedPickup') await etaRepo.fillActual(tx, orderId, riderId, now); // T31 online ETA
+      });
       if (action === 'delivered') await completeTask(redis, riderId, now.getTime());
       return (await orders.findOrder(db, orderId))!;
     },

@@ -268,3 +268,13 @@ export const AlertView = z.object({
   resolvedAt: IsoDateTime.nullable(),
 });
 export type AlertView = z.infer<typeof AlertView>;
+
+/** GET /ops/analytics/eta-accuracy: online pickup-ETA error per model version (T31, ML_PIPELINE §6). */
+export const EtaAccuracy = z.object({
+  from: IsoDateTime,
+  to: IsoDateTime,
+  items: z.array(
+    z.object({ modelVersion: z.string(), n: z.number().int(), maeSec: z.number(), baselineMaeSec: z.number() }),
+  ),
+});
+export type EtaAccuracy = z.infer<typeof EtaAccuracy>;
