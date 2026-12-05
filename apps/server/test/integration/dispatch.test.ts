@@ -50,12 +50,12 @@ describe('dispatch timing (T15 AC1)', () => {
     const r = await makeRestaurant(t);
     const rider = await makeOnlineRider(t, north(MG_ROAD, 800));
     const { orderId, dispatchAt } = await acceptedOrder(t, r, 1200);
-    expect(dispatchAt.toISOString()).toBe('2026-12-01T12:11:00.000Z');
+    expect(dispatchAt.toISOString()).toBe('2026-12-01T12:08:00.000Z');
     expect((await t.deps.jobs.isScheduled(jobIds.dispatchTrigger(orderId)))?.toISOString()).toBe(
-      '2026-12-01T12:11:00.000Z',
+      '2026-12-01T12:08:00.000Z',
     );
 
-    await runAt(new Date('2026-12-01T12:10:59Z'), [{ id: rider.id, at: north(MG_ROAD, 800) }]);
+    await runAt(new Date('2026-12-01T12:07:59Z'), [{ id: rider.id, at: north(MG_ROAD, 800) }]);
     expect(await orderStatus(orderId)).toBe('ACCEPTED');
     await runAt(dispatchAt, [{ id: rider.id, at: north(MG_ROAD, 800) }]);
     expect(await orderStatus(orderId)).toBe('DISPATCHING');

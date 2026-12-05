@@ -12,7 +12,7 @@ import {
   MAX_AUTO_RETRIES,
   NO_CANDIDATE_RETRY_SEC,
 } from '../../domain/dispatch/config.ts';
-import { acceptanceProbability, heuristicEtaSec, speedFor } from '../../domain/dispatch/estimates.ts';
+import { acceptanceProbability, heuristicEtaSec, istHourOf, speedFor } from '../../domain/dispatch/estimates.ts';
 import { decisionRecord } from '../../domain/dispatch/explain.ts';
 import { rankCandidates } from '../../domain/dispatch/scoring.ts';
 import type { OrderToDispatch } from '../../domain/dispatch/types.ts';
@@ -27,9 +27,6 @@ import { applyOrderTransition } from '../orders/transition.ts';
 import { completeTask, confirmRider, rebuildRiderState, releaseRider, reserveRider } from '../riders/live-ops.ts';
 import { searchEligible } from './candidate-search.ts';
 import * as repo from './repo.ts';
-
-const IST_OFFSET_H = 5.5;
-const localHour = (d: Date) => Math.floor((d.getUTCHours() + d.getUTCMinutes() / 60 + IST_OFFSET_H) % 24);
 
 export type DispatchEngine = ReturnType<typeof createDispatchEngine>;
 
@@ -141,10 +138,11 @@ export function createDispatchEngine(deps: AppDeps) {
       drop: order.drop,
       readyAt: order.readyAt,
       excludedRiderIds: order.excludedRiderIds,
+      restaurantId: order.restaurantId,
     };
     const { eligible, radiusM, considered } = await searchEligible(db, redis, target, now.getTime());
     const dropKm = roadKm(order.pickup, order.drop);
-    const speed = speedFor(localHour(now));
+    const speed = speedFor(istHourOf(now));
     const ranked = rankCandidates(config.strategy, eligible, target, now, config.weights, (r) => ({
       etaPickupSec: heuristicEtaSec(r.position, order!.pickup, speed),
       pAccept: acceptanceProbability({

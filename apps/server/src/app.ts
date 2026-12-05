@@ -13,6 +13,7 @@ import { orderRoutes } from './modules/orders/routes.ts';
 import { riderRoutes } from './modules/riders/routes.ts';
 import { dispatchRoutes } from './modules/dispatch/routes.ts';
 import { deliveryRoutes } from './modules/delivery/routes.ts';
+import { devRoutes, devRoutesEnabled } from './modules/dev/routes.ts';
 import { engineFor } from './bootstrap.ts';
 
 export function buildApp(deps: AppDeps): Express {
@@ -39,6 +40,7 @@ export function buildApp(deps: AppDeps): Express {
   api.use(riderRoutes(deps));
   api.use(dispatchRoutes(deps, engineFor(deps)));
   api.use(deliveryRoutes(deps));
+  if (devRoutesEnabled(deps)) api.use(devRoutes(deps));
   app.use('/api/v1', api);
 
   app.use(notFoundHandler);

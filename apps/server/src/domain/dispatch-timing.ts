@@ -2,10 +2,12 @@
 // Idea: don't send a rider the moment the order is accepted; send them so they arrive just as
 // the food is ready (less rider waiting, less cold food).
 import type { DispatchStrategy } from '@de/shared';
-import { heuristicTravelSec, type LatLng } from './geo.ts';
+import { DEFAULT_SPEED_MPS, heuristicTravelSec, type LatLng } from './geo.ts';
 
 export const DISPATCH_BUFFER_SEC = 120;
-export const DEFAULT_PICKUP_ETA_SEC = 420;
+// 600 s (not 420) was chosen with the simulator: fewer late orders and less cold food for a modest
+// rise in rider waiting — see reports/compare-*.md and PROGRESS (T20).
+export const DEFAULT_PICKUP_ETA_SEC = 600;
 export const PROMISE_SLACK_SEC = 300;
 
 export interface TimingInput {
@@ -29,7 +31,16 @@ export function computeDispatchAt(input: TimingInput): Date {
   return new Date(Math.max(input.now.getTime(), target));
 }
 
-/** Promised delivery time = ready time + heuristic drop leg + slack. */
-export function computePromisedAt(readyAt: Date, pickup: LatLng, drop: LatLng): Date {
-  return new Date(readyAt.getTime() + (heuristicTravelSec(pickup, drop) + PROMISE_SLACK_SEC) * 1000);
+/**
+ * Promised delivery time = ready time + heuristic drop leg + slack.
+ * Pass the hour-aware speed (speedFor(istHourOf(readyAt))): with a flat 5.5 m/s the simulator showed
+ * dinner-time promises were too optimistic (T19, ERRORS E006).
+ */
+export function computePromisedAt(
+  readyAt: Date,
+  pickup: LatLng,
+  drop: LatLng,
+  speedMps: number = DEFAULT_SPEED_MPS,
+): Date {
+  return new Date(readyAt.getTime() + (heuristicTravelSec(pickup, drop, speedMps) + PROMISE_SLACK_SEC) * 1000);
 }

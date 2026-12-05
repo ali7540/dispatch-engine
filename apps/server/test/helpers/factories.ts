@@ -15,12 +15,8 @@ export const PASSWORD = 'correct-horse-battery';
 let cachedHash: Promise<string> | undefined;
 const passwordHash = () => (cachedHash ??= hashPassword(PASSWORD));
 
-export const MG_ROAD: LatLng = { lat: 12.9756, lng: 77.6066 };
-/** A point `metres` north of `p`. */
-export const north = (p: LatLng, metres: number): LatLng => ({
-  lat: p.lat + (metres / 6_371_000) * (180 / Math.PI),
-  lng: p.lng,
-});
+import { MG_ROAD, north } from './geo-fixtures.ts';
+export { MG_ROAD, north } from './geo-fixtures.ts';
 
 export interface TestUser {
   id: string;

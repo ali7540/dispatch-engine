@@ -8,7 +8,9 @@ import type { CreateOrderRequest, OrderStatus, Role } from '@de/shared';
 import type { AppDeps } from '../../deps.ts';
 import { withTx } from '../../db/pool.ts';
 import { computeDispatchAt, computePromisedAt, readyAtEstimate } from '../../domain/dispatch-timing.ts';
-import { inBBox } from '../../domain/geo.ts';
+import { istHourOf, speedFor } from '../../domain/dispatch/estimates.ts';
+import { inBBox, type LatLng } from '../../domain/geo.ts';
+
 import {
   canChangePrepTime,
   canMarkReady,
@@ -25,6 +27,9 @@ import { uuidv7 } from '../../lib/ids.ts';
 import * as restaurants from '../restaurants/repo.ts';
 import type { AuthUser } from '../auth/middleware.ts';
 import * as repo from './repo.ts';
+
+const promiseFor = (readyAt: Date, pickup: LatLng, drop: LatLng) =>
+  computePromisedAt(readyAt, pickup, drop, speedFor(istHourOf(readyAt)));
 
 export const invalidTransition = (
   e: TransitionError | { from: OrderStatus; action: string; reason: string; message: string },
@@ -215,7 +220,7 @@ export function createOrderService(deps: AppDeps) {
           acceptedAt: now,
           readyAtEstimate: readyAt,
           dispatchAt: computeDispatchAt({ now, acceptedAt: now, prepSec, strategy }),
-          promisedAt: computePromisedAt(readyAt, order.pickup, order.drop),
+          promisedAt: promiseFor(readyAt, order.pickup, order.drop),
         },
         payload: { prepSec, strategy },
       });
@@ -258,7 +263,7 @@ export function createOrderService(deps: AppDeps) {
       const patch: repo.OrderPatch = {
         prepSec,
         readyAtEstimate: readyAt,
-        promisedAt: computePromisedAt(readyAt, order.pickup, order.drop),
+        promisedAt: promiseFor(readyAt, order.pickup, order.drop),
       };
       if (order.status === 'ACCEPTED') {
         patch.dispatchAt = computeDispatchAt({

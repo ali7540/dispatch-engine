@@ -3,5 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Placeholder — built in a later phase (see TASKS.md)."
+  "description": "Synthetic city simulator: offline discrete-event engine (compare strategies) and live driver (real APIs). See docs/SIMULATOR.md.",
+  "scripts": {
+    "compare": "tsx src/cli/compare.ts",
+    "live": "tsx --env-file=../../.env src/cli/live.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@de/shared": "*",
+    "socket.io-client": "^4.8.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.0",
+    "vitest": "^4.1.0"
+  }
 }

@@ -25,6 +25,8 @@ export interface OrderToDispatch {
   drop: LatLng;
   readyAt: Date;
   excludedRiderIds: readonly string[];
+  /** Needed for batching (same-restaurant rule); without it no rider is batch-compatible. */
+  restaurantId?: string;
 }
 
 /** Score terms, all in seconds-equivalent (already multiplied by their weights). */

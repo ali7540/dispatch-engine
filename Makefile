@@ -70,8 +70,10 @@ check: lint typecheck test ## Everything that must be green before a commit
 # ---- Later phases (implemented in the task shown) ----
 test-e2e: ; @echo "not implemented yet (T29)"
 test-ml: ; @echo "not implemented yet (T30)"
-sim: ; @echo "not implemented yet (T22)"
-compare: ; @echo "not implemented yet (T20)"
+sim: ## live simulation against the running API (SCENARIO, RIDERS, MINUTES)
+	npm run live -w @de/simulator -- --scenario $(or $(SCENARIO),normal) --riders $(or $(RIDERS),200) --minutes $(or $(MINUTES),10)
+compare: ## offline NEAREST vs SMART reports into reports/ (SCENARIOS, SEEDS)
+	npm run compare -w @de/simulator -- --scenarios $(or $(SCENARIOS),normal,dinner-spike,rider-shortage) --seeds $(or $(SEEDS),5)
 sim-history: ; @echo "not implemented yet (T31)"
 loadtest: ; @echo "not implemented yet (T35)"
 eval: ; @echo "not implemented yet (T34)"

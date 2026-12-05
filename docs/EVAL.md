@@ -54,14 +54,59 @@ Checks: time-based split; leakage test (features computed only from data before 
 `make compare SCENARIO=<s> SEEDS=5` for `normal`, `dinner-spike`, `rider-shortage`.
 Hypotheses (to be **measured, not assumed**): SMART reduces avg food wait and rider wait at restaurant vs NEAREST, with p90 delivery time not worse. Report whatever happens, including if SMART loses on a metric; then explain why.
 
-Results table template (filled by T20, batching rows by T21, ML-ETA rows by T31):
-| Scenario | Metric | NEAREST | SMART | Δ | 95% CI |
-|---|---|---|---|---|---|
-| dinner-spike | p90 delivery time (min) | | | | |
-| dinner-spike | avg food wait (s) | | | | |
-| dinner-spike | avg rider wait (s) | | | | |
-| dinner-spike | offer acceptance | | | | |
-| dinner-spike | late % | | | | |
+Measured 2026-12-05 (T20/T21) with `make compare` (5 seeds, paired by seed; CI = bootstrap over per-seed differences). Full reports: `reports/compare-<scenario>-5seeds.md` and `...-batching.md`. Utilisation: lower is better here (same orders served with less rider time).
+
+| Scenario | Metric | NEAREST | SMART | Δ (SMART − NEAREST) | 95% CI | Verdict |
+|---|---|---:|---:|---:|---|---|
+| normal | p50 delivery time (min) | 39.01 | 39.43 | +0.43 | [+0.25, +0.60] | worse |
+| normal | p90 delivery time (min) | 52.24 | 52.63 | +0.39 | [+0.14, +0.68] | worse |
+| normal | late or undelivered (%) | 20.73 | 20.48 | -0.25 | [-1.00, +0.35] | n.s. |
+| normal | avg rider wait at restaurant (s) | 666 | 216 | -450 | [-472, -428] | better |
+| normal | avg food wait for rider (s) | 14.43 | 34.84 | +20.40 | [+16.49, +24.52] | worse |
+| normal | orders ever UNASSIGNABLE | 373 | 185 | -188 | [-231, -146] | better |
+| normal | offer acceptance | 0.68 | 0.65 | -0.03 | [-0.03, -0.02] | worse |
+| normal | rider utilisation (%) | 46.86 | 41.94 | -4.92 | [-5.44, -4.53] | better |
+| dinner-spike | p50 delivery time (min) | 39.18 | 39.83 | +0.65 | [+0.52, +0.78] | worse |
+| dinner-spike | p90 delivery time (min) | 52.36 | 52.89 | +0.53 | [+0.35, +0.73] | worse |
+| dinner-spike | late or undelivered (%) | 28.74 | 26.84 | -1.90 | [-2.85, -0.98] | better |
+| dinner-spike | avg rider wait at restaurant (s) | 584 | 203 | -380 | [-393, -368] | better |
+| dinner-spike | avg food wait for rider (s) | 24.19 | 51.33 | +27.14 | [+25.17, +29.67] | worse |
+| dinner-spike | orders ever UNASSIGNABLE | 1443 | 939 | -504 | [-562, -461] | better |
+| dinner-spike | offer acceptance | 0.65 | 0.64 | -0.01 | [-0.02, -0.00] | worse |
+| dinner-spike | rider utilisation (%) | 64.60 | 60.21 | -4.39 | [-4.76, -4.03] | better |
+| rider-shortage | p50 delivery time (min) | 39.33 | 40.19 | +0.86 | [+0.79, +0.96] | worse |
+| rider-shortage | p90 delivery time (min) | 52.63 | 53.66 | +1.03 | [+0.86, +1.20] | worse |
+| rider-shortage | late or undelivered (%) | 28.11 | 28.33 | +0.22 | [-0.77, +1.05] | n.s. |
+| rider-shortage | avg rider wait at restaurant (s) | 524 | 186 | -338 | [-353, -321] | better |
+| rider-shortage | avg food wait for rider (s) | 47.27 | 84.48 | +37.22 | [+34.74, +39.69] | worse |
+| rider-shortage | orders ever UNASSIGNABLE | 874 | 566 | -308 | [-386, -237] | better |
+| rider-shortage | offer acceptance | 0.57 | 0.57 | 0.00 | [-0.01, +0.01] | n.s. |
+| rider-shortage | rider utilisation (%) | 73.89 | 68.59 | -5.29 | [-5.64, -5.00] | better |
+
+**What the numbers say (including where SMART loses):**
+- SMART's just-in-time dispatch removes most of the time riders stand at restaurants (≈ 5½–7½ min less per order) and frees ≈ 4–5 points of fleet utilisation. That spare capacity shows up as a third to a half fewer orders ever going UNASSIGNABLE, and fewer late-or-undelivered orders when the city is under pressure (dinner spike).
+- SMART is **slightly slower** end to end: p50/p90 delivery time +0.4–1.0 min and food waits 20–40 s longer for its rider. Cause: dispatch starts only ~12 min before the food is ready (600 s expected pickup + 120 s buffer), so when the first offers are declined, the rider arrives after the food. NEAREST sends a rider at once, so the food rarely waits — at the cost of riders idling ~10 min at the counter.
+- Two parts of the hypothesis are therefore **rejected**: SMART does *not* reduce food wait (it increases it), and p90 *is* slightly worse (by under a minute). The rider-wait part holds strongly. A per-zone pickup ETA (ML, T31) instead of one constant should shrink it; that is the ML-ETA row to add.
+- Tuning done with this tool: the expected-pickup constant was raised from 420 s to 600 s after a sweep (420 / 600 / 780 s) — 600 s gave fewer late orders and less food waiting than 420 s for a modest rise in rider wait.
+
+Batching (T21), SMART vs SMART+batching:
+
+| Scenario | Metric | SMART | SMART+batching | Δ | 95% CI | Verdict |
+|---|---|---:|---:|---:|---|---|
+| normal | batched deliveries (%) | 0.00 | 1.22 | +1.22 | [+1.07, +1.39] | better |
+| normal | late or undelivered (%) | 20.48 | 20.96 | +0.48 | [+0.10, +0.95] | worse |
+| normal | p90 delivery time (min) | 52.63 | 52.77 | +0.14 | [-0.16, +0.48] | n.s. |
+| normal | orders ever UNASSIGNABLE | 185 | 134 | -50.40 | [-65.40, -38.20] | better |
+| normal | avg rider wait at restaurant (s) | 216 | 218 | +2.29 | [+0.03, +4.54] | worse |
+| dinner-spike | batched deliveries (%) | 0.00 | 3.17 | +3.17 | [+2.96, +3.38] | better |
+| dinner-spike | late or undelivered (%) | 26.84 | 26.03 | -0.82 | [-1.39, -0.10] | better |
+| dinner-spike | p90 delivery time (min) | 52.89 | 53.29 | +0.39 | [+0.20, +0.59] | worse |
+| dinner-spike | orders ever UNASSIGNABLE | 939 | 816 | -124 | [-146, -104] | better |
+| dinner-spike | avg rider wait at restaurant (s) | 203 | 207 | +3.34 | [+1.46, +5.29] | worse |
+
+Batching is rare in this model (1–3% of deliveries: two orders must come from the same restaurant within 5 minutes with drops ≤ 1.5 km apart) but it helps exactly when riders are scarce: during the dinner spike, late-or-undelivered orders fall and UNASSIGNABLE orders drop by ~120 per run, for a few seconds more rider and food wait. In a quiet evening it is neutral to slightly worse.
+
+Runtime: one simulated 3-hour evening with 2,000 riders (~6,000 orders, ~75k events) takes 3–13 s on the build machine; the dinner-spike run (the heaviest) took at most 12.8 s (target < 30 s).
 
 ## 5. Change log
 | Date | Dataset/rule | Change | Reason |

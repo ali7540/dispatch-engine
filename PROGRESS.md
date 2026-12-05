@@ -4,7 +4,8 @@
 
 ## Current state
 **Phase 1 is done and verified** (2026-12-05): `make check` is green on the human's Mac (lint, typecheck, 6 shared + 116 server tests). R1 review is in `reports/REVIEW_T01-T12.md`.
-**Phase 2 Drop A (T13–T18) is code-complete**: dispatch domain, Lua reservations, delayed jobs (ADR-0013), engine with offers/accept/decline/expiry/UNASSIGNABLE, rider task flow + sweeper, Socket.IO gateway + notifier. In the build workspace: 60 unit tests pass and all Lua scripts were checked on Redis 7. **Next:** 👤 `npm install && make check` (new packages: socket.io, @socket.io/redis-adapter, socket.io-client). Then Drop B (T19–T22, simulator).
+**Phase 2 Drop A (T13–T18) is verified** (`make check` green, 160 tests, commit 20f0d8b).
+**Phase 2 Drop B (T19–T22) is code-complete** (2026-12-05): offline simulator + compare reports, batching in engine and simulator, live mode with `/dev/sim/*` routes and a SQL invariant checker. In the build workspace: all pure unit tests pass (server domain + 12 simulator tests) and all compare reports were generated. **Next:** 👤 `make check` (new integration tests: sim-grid, batching, dev-sim; changed timing expectations in orders/dispatch tests), then the live run for T22 AC3/AC4, then R2.
 Working mode: the agent writes code in its cloud workspace and runs the pure unit tests plus Lua/SQL checks locally. The human runs `npm install && make check` on the Mac (Docker). The agent can run lint and typecheck directly in the project folder.
 
 ## Environment facts
@@ -40,6 +41,7 @@ Working mode: the agent writes code in its cloud workspace and runs the pure uni
 ## Follow-ups
 - F1: done in T15 (Redis delayed jobs, ADR-0013).
 - F2: Store the idempotent response inside the same transaction as the order (K3).
+- F5: Triage the 3 high-severity `npm audit` findings (appeared with the socket.io packages); fix or justify in an ADR (T36).
 - F4: Socket payload Zod schemas in packages/shared/src/events.ts (validated by the web client in T23).
 - F3: Add an authorization-matrix test generated from the router table (T36), extending the 4-route sample in auth.test.ts.
 
@@ -63,9 +65,14 @@ Working mode: the agent writes code in its cloud workspace and runs the pure uni
 ## Metrics history
 | Date | Task | Metric | Value | How measured | Where recorded |
 |---|---|---|---|---|---|
-| | | | | | |
+| 2026-12-05 | T19 | Offline sim wall time, dinner-spike, 2,000 riders, 3 simulated hours (~8.6k orders) | **12.8 s** max over 10 runs (target < 30 s) | `make compare`, build workspace (Node 22) | reports/compare-dinner-spike-5seeds.md |
+| 2026-12-05 | T20 | SMART vs NEAREST, dinner-spike: rider wait at restaurant / late-or-undelivered / p90 delivery | −380 s / −1.9 pts / +0.5 min (all CIs exclude 0) | 5 paired seeds, bootstrap CI | docs/EVAL.md §4 |
+| 2026-12-05 | T21 | Batching on, dinner-spike: batched share / late-or-undelivered | 3.2% / −0.8 pts | 5 paired seeds | docs/EVAL.md §4 |
+| 2026-12-05 | T15 | Dispatch attempt p95, 1,000 riders nearby (search + score + reserve + DB writes) | **3.8 ms** (target ≤ 150 ms) | `dispatch.test.ts` latency test, 20 attempts, human's MacBook Pro, test containers | this table |
 
 ## Log
+- 2026-12-05: Drop B (T19–T22) written. Decisions: simulator imports server domain code by relative path and has no runtime deps; scenarios are TS objects (not JSON+Zod); separate RNG streams make strategy comparisons paired; headline metric "late or undelivered" avoids survivorship bias; restaurant popularity skew + idle drift added to the model (documented in SIMULATOR.md). Findings from the simulator: E006 (promise ignored peak speed, fixed); `DEFAULT_PICKUP_ETA_SEC` tuned 420 → 600 s (sweep 420/600/780 s on normal, dinner-spike, rider-shortage). Results are mixed and reported as such: SMART saves ~6–7 min of rider waiting per order and a third to a half of UNASSIGNABLE orders, but adds ~0.5 min delivery time and ~20–40 s food wait (EVAL §4). Live mode uses polling for offers at every scale; `/dev/sim/tokens` generalises `rider-tokens` to restaurants and customers. No new dependencies. First `make check`: 180/181 — one orders test still expected the old 420 s dispatch time (missed when the constant changed); expectation updated to 12:18 (ready 12:30 − 600 − 120).
+- 2026-12-05: Drop A verified: `make check` green (6 shared + 154 server tests). npm audit reports 3 high-severity advisories after adding socket.io: to triage in T36 (follow-up F5). Starting Drop B (T19–T22).
 - 2026-12-05: Phase 2 Drop A (T13–T18) written. Decisions: own delayed-job scheduler (ADR-0013); dispatch engine owns offer lifecycle; notifier runs in API process; rider hash gains `idle_since` for fairness. R1 findings 1 and 3 addressed (suspended riders excluded; E002/E003 regression tests).
 - 2026-12-05: Phase 1 verified green; T01–T12 ticked; R1 review written (no High findings). Starting Phase 2 Drop A.
 - 2026-12-05: First run on the human's Mac: `npm install` OK (353 pkgs, 0 vulns), docker started. Prettier reformatted 43 files; fixed 1 tsc + 1 eslint error (E004). Lint and typecheck verified clean by the agent via the device shell. Tests pending (need Docker on the Mac). Follow-ups: prom-client deprecated → @prometheus-io/client; ESLint 9 out of support → ESLint 10.

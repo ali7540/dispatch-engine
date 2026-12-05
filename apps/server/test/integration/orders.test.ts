@@ -170,9 +170,9 @@ describe('restaurant lifecycle (T10)', () => {
       status: 'ACCEPTED',
       prepSec: 1200,
       readyAtEstimate: '2026-12-01T12:20:00.000Z',
-      dispatchAt: '2026-12-01T12:11:00.000Z', // ready − 420 s ETA − 120 s buffer
+      dispatchAt: '2026-12-01T12:08:00.000Z', // ready − 600 s ETA − 120 s buffer
     });
-    expect(t.scheduler.scheduled).toEqual([{ orderId, version: 2, dispatchAt: new Date('2026-12-01T12:11:00.000Z') }]);
+    expect(t.scheduler.scheduled).toEqual([{ orderId, version: 2, dispatchAt: new Date('2026-12-01T12:08:00.000Z') }]);
   });
 
   it('wrong owner → 404; wrong state → 409 INVALID_TRANSITION with details', async () => {
@@ -233,7 +233,7 @@ describe('restaurant lifecycle (T10)', () => {
     await act(r.owner, 'post', `/orders/${orderId}/accept`, { prepSec: 900 });
     const res = await act(r.owner, 'patch', `/orders/${orderId}/prep-time`, { prepSec: 1800 });
     expect(res.body.readyAtEstimate).toBe('2026-12-01T12:30:00.000Z');
-    expect(t.scheduler.scheduled.at(-1)?.dispatchAt.toISOString()).toBe('2026-12-01T12:21:00.000Z');
+    expect(t.scheduler.scheduled.at(-1)?.dispatchAt.toISOString()).toBe('2026-12-01T12:18:00.000Z'); // 12:30 ready − 600 s ETA − 120 s buffer
     expect((await act(r.owner, 'post', `/orders/${orderId}/ready`)).status).toBe(200);
     expect((await act(r.owner, 'post', `/orders/${orderId}/ready`)).status).toBe(409);
   });

@@ -26,6 +26,7 @@ export async function getConfig(db: Queryable): Promise<DispatchConfig> {
 // ---------- orders (dispatch view) ----------
 export interface DispatchOrder {
   id: string;
+  restaurantId: string;
   status: OrderStatus;
   version: number;
   foodReadyAt: Date | null;
@@ -42,6 +43,7 @@ export interface DispatchOrder {
 
 type RawOrder = {
   id: string;
+  restaurant_id: string;
   status: OrderStatus;
   version: number;
   food_ready_at: Date | null;
@@ -61,7 +63,7 @@ type RawOrder = {
 export async function findDispatchOrder(db: Queryable, id: string): Promise<DispatchOrder | null> {
   const r = await one<RawOrder>(
     db,
-    `SELECT o.id, o.status, o.version, o.food_ready_at, ${latLngSql('o.pickup_location', 'pickup')}, ${latLngSql('o.drop_location', 'drop')},
+    `SELECT o.id, o.restaurant_id, o.status, o.version, o.food_ready_at, ${latLngSql('o.pickup_location', 'pickup')}, ${latLngSql('o.drop_location', 'drop')},
             COALESCE(o.food_ready_at, o.ready_at_estimate, o.placed_at) AS ready_at, o.dispatch_attempts, o.auto_retries,
             o.excluded_rider_ids, o.assigned_rider_id, r.name AS restaurant_name, z.name AS drop_zone_name
        FROM orders o JOIN restaurants r ON r.id = o.restaurant_id JOIN zones z ON z.id = o.drop_zone_id
@@ -71,6 +73,7 @@ export async function findDispatchOrder(db: Queryable, id: string): Promise<Disp
   return (
     r && {
       id: r.id,
+      restaurantId: r.restaurant_id,
       status: r.status,
       version: r.version,
       foodReadyAt: r.food_ready_at,

@@ -66,7 +66,7 @@ Rider hash `de:rider:{id}`: `status, lat, lng, last_ping_at, accuracy_m, speed_m
 
 ## 3. Dispatch timing (FR-DSP-2)
 ```
-expected_pickup_eta = zone_median_pickup_eta(zone, hour)        # from ML or rolling stats; default 420 s
+expected_pickup_eta = zone_median_pickup_eta(zone, hour)        # from ML or rolling stats; default 600 s (tuned in simulator, T20)
 dispatch_at = max(now, ready_at − expected_pickup_eta − DISPATCH_BUFFER_SEC)   # buffer 120 s
 ```
 - On `ACCEPTED`: schedule BullMQ job `dispatch-trigger` with `jobId = dispatch:{orderId}:{version}` and delay `dispatch_at − now`.
@@ -140,9 +140,10 @@ Sort by `cost ASC, gps_age ASC, rider_id ASC`. Deterministic.
 A BUSY rider is batch-compatible with order *o* if all hold:
 - exactly 1 active order, from the **same restaurant**, still in ASSIGNED or AT_PICKUP (not picked up)
 - `|ready_at(o) − ready_at(existing)| ≤ BATCH_READY_WINDOW_SEC (300)`
-- extra drop distance: `d(drop1, drop2) ≤ BATCH_MAX_DETOUR_M (1500)` and total route ≤ 1.4 × separate routes (straight-line approximation)
+- extra drop distance: `d(drop1, drop2) ≤ BATCH_MAX_DETOUR_M (1500)` and the combined route (restaurant → nearer drop → other drop) ≤ 1.4 × the longer single route (straight-line approximation)
 - `riders.max_batch ≥ 2`
 `remaining_task_sec` = time until the rider reaches the restaurant (or 0 if already AT_PICKUP).
+Code: `domain/dispatch/batching.ts` (`batchRejection` returns the first failed rule); `modules/dispatch/candidate-search.ts` loads the BUSY rider's active order and sets `batchRemainingSec`; the scorer then adds the remaining time to the pickup ETA plus the `batch` bonus term. The offer carries `is_batch`; the rider's task list shows both orders.
 
 ## 8. Offer loop (FR-DSP-5)
 ```
@@ -190,4 +191,4 @@ Pure `validatePing(prev, ping, now, cityBbox)` → `Accepted | Rejected(reason)`
 | Dispatch latency | decision compute time p50/p95/p99 |
 
 ## 14. Constants (single source: `domain/dispatch/config.ts`)
-`OFFER_TTL_SEC 20 · MAX_ATTEMPTS 5 · RADII [2000,4000,7000] · MIN_CANDIDATES 3 · GPS_STALE_SEC 30 · RIDER_OFFLINE_SEC 120 · DISPATCH_BUFFER_SEC 120 · DEFAULT_PICKUP_ETA_SEC 420 · BATCH_READY_WINDOW_SEC 300 · BATCH_MAX_DETOUR_M 1500 · AUTO_RETRY_SEC 60 · MAX_AUTO_RETRIES 3 · DETOUR_FACTOR 1.35`
+`OFFER_TTL_SEC 20 · MAX_ATTEMPTS 5 · RADII [2000,4000,7000] · MIN_CANDIDATES 3 · GPS_STALE_SEC 30 · RIDER_OFFLINE_SEC 120 · DISPATCH_BUFFER_SEC 120 · DEFAULT_PICKUP_ETA_SEC 600 · BATCH_READY_WINDOW_SEC 300 · BATCH_MAX_DETOUR_M 1500 · AUTO_RETRY_SEC 60 · MAX_AUTO_RETRIES 3 · DETOUR_FACTOR 1.35`

@@ -186,7 +186,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 ## Phase 2: Dispatch engine, realtime, simulator
 
 ### T13: Dispatch domain (pure): candidates, scoring, timing, explanation
-- [~] Code complete, awaiting verification run
+- [x] Done (verified 2026-12-05: `make check` green, 160 tests)
 - **Depends on:** T08
 - **Read:** DISPATCH_ENGINE §3–6, §13–14 · dispatch-safety.md
 - **Build:** `domain/dispatch/{config,timing,candidates,scoring,strategies,explain}.ts`: filterCandidates, heuristic ETA, acceptance heuristic, NEAREST + SMART cost functions with term breakdown, tie-break, top-10 explanation record.
@@ -199,7 +199,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `dispatch-scoring.test.ts` ran ✔ in build workspace (9 tests): eval-world Order A exact (201/400/405), term breakdown, INV-6, exclusion reasons incl. suspended (R1 #1), tie-break, 1,000 random worlds, acceptance estimates. Domain typechecks strict.
 
 ### T14: Redis Lua scripts and live-state rebuild
-- [~] Code complete, awaiting verification run
+- [x] Done (verified 2026-12-05: `make check` green, 160 tests)
 - **Depends on:** T12
 - **Read:** DISPATCH_ENGINE §2.3, §8–9 · ADR-0005 · backend.md (Redis)
 - **Build:** `reserve-rider.lua`, `release-rider.lua` (only if offer id matches), `confirm-rider.lua` (RESERVED→BUSY, active+1), `complete-task.lua` (active−1, BUSY→IDLE at 0); typed wrappers; `rebuildRiderState()` from Postgres.
@@ -211,7 +211,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** Lua scripts verified on Redis 7 in build workspace (reserve/release/confirm/complete, TTL self-heal, 50 parallel reserves → 1 OK). `rider-live-ops.test.ts` (INV-2, wrong-offer release no-op, TTL expiry, capacity, rebuild). Integration run pending.
 
 ### T15: Dispatch orchestration: trigger, search, offer, decision record
-- [~] Code complete, awaiting verification run
+- [x] Done (verified 2026-12-05: `make check` green, 160 tests)
 - **Depends on:** T10, T13, T14
 - **Read:** DISPATCH_ENGINE §3–5, §8 · ARCHITECTURE §2.1 · DB_SCHEMA offers, dispatch_decisions, dispatch_config
 - **Build:** `DispatchScheduler` real implementation (Redis delayed job `dispatch-trigger`, ADR-0013; reschedule on prep change replaces the job); `DispatchService.startDispatch` (ACCEPTED→DISPATCHING, radius ladder GEOSEARCH, load hashes, score via domain, reserve, insert offer + decision + outbox in one tx, schedule `offer-expiry`); `dispatch_config` read with 10 s cache; socket emit via outbox consumer (stub until T18).
@@ -224,7 +224,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `dispatch.test.ts > dispatch timing`, `> offers & decisions` (INV-9, INV-1, DEMO-3 race, p95 latency with 1,000 riders printed). Integration run pending.
 
 ### T16: Offer accept, decline, expiry, re-dispatch, UNASSIGNABLE
-- [~] Code complete, awaiting verification run
+- [x] Done (verified 2026-12-05: `make check` green, 160 tests)
 - **Depends on:** T15
 - **Read:** DISPATCH_ENGINE §2.2, §8 · API §6 offers · dispatch-safety INV-5
 - **Build:** `GET /rider/offers/current`, accept (idempotent, time check, tx offer+order, confirm Lua, outbox), decline (release, exclude, next), `offer-expiry` processor (no-op if not pending), attempts + radius ladder, UNASSIGNABLE + alert + auto-retry job, `POST /ops/orders/:id/retry-dispatch`.
@@ -237,7 +237,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `dispatch.test.ts > accept / decline / expiry` (INV-5 410 + idempotent replay + 404, 10 parallel accepts, decline→next, DEMO-2 expiry, UNASSIGNABLE+alert+auto-retry, audited ops retry, cancel withdraws offer). Integration run pending.
 
 ### T17: Rider task flow and staleness sweeper
-- [~] Code complete, awaiting verification run
+- [x] Done (verified 2026-12-05: `make check` green, 160 tests)
 - **Depends on:** T16
 - **Read:** DISPATCH_ENGINE §9, §11 · API §5 (arrived/picked-up/delivered), §6 tasks/earnings · dispatch-safety INV-7
 - **Build:** arrived-pickup, picked-up, delivered endpoints (geofence vs last fresh ping, food-ready check), `complete-task.lua` usage, payout/earnings, `GET /rider/tasks`; `rider-sweeper` job (stale → offline, cancel pending offer, re-dispatch unpicked orders, alerts); drift check job.
@@ -250,7 +250,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `delivery.test.ts` (INV-7 geofence/food-ready/stale GPS, INV-3 full lifecycle event sequence, ownership 404, tasks, earnings, sweeper DEMO-5 + PICKED_UP alert-only, regressions E002/E003). Integration run pending.
 
 ### T18: Socket.IO gateway
-- [~] Code complete, awaiting verification run
+- [x] Done (verified 2026-12-05: `make check` green, 160 tests)
 - **Depends on:** T16, T12
 - **Read:** API §10 · ARCHITECTURE §2.2 · security.md (Socket.IO, Privacy)
 - **Build:** `realtime/` server with Redis adapter, handshake auth, auto rooms, `order:subscribe` with ownership check, `ops:viewport`, consumers that emit `order:status`, `restaurant:new-order`, `rider:offer`, `rider:offer-cancelled`, throttled `order:rider-location` (only ASSIGNED..PICKED_UP), 1/s `ops:riders-snapshot` per viewport.
@@ -263,7 +263,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `realtime.test.ts` (handshake auth, subscribe ownership, offer via outbox→stream→socket, location privacy window, ops viewport filter, non-ops viewport 403). Integration run pending.
 
 ### T19: Simulator world model and offline engine
-- [ ] Done
+- [~] Code complete (2026-12-05); awaiting `make check` on the Mac
 - **Depends on:** T13
 - **Read:** SIMULATOR §1, §3, §4 · ADR-0011 · DISPATCH_ENGINE §13
 - **Build:** `apps/simulator/src/world/*` (city, zones, restaurants, riders, demand, behaviour), scenario schema + 5 scenario files, discrete-event engine with virtual clock using `@server/domain` functions, in-memory grid geo index, metrics collector.
@@ -272,9 +272,10 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC2 `sim > in-memory radius search equals Redis GEOSEARCH on fixture` (integration with test Redis).
   - AC3 `sim > invariants hold in offline run` (no double assignment, capacity respected).
   - AC4 Simulated 1 h dinner-spike with 2k riders finishes in < 30 s wall time (record value).
+- **Evidence:** `apps/simulator/test/simulation.test.ts` (AC1 same seed ⇒ identical metrics and event count; AC3 no INV-2/INV-7 violations for 3 seeds × 2 strategies with batching; paired demand) and `grid-and-stats.test.ts` (grid vs brute-force, 300 queries) pass in the build workspace. AC2 `apps/server/test/integration/sim-grid.test.ts` (GridIndex ≡ GEOSEARCH, 200 queries, 1,000 riders) — integration run pending. AC4: dinner-spike (2,000 riders, 3 simulated hours incl. the 1 h spike) slowest run 12.8 s, recorded in PROGRESS metrics. Simulator found bug E006 (promise ignored peak speed), fixed with regression test.
 
 ### T20: Compare report NEAREST vs SMART
-- [ ] Done
+- [~] Code complete (2026-12-05); reports generated; awaiting `make check`
 - **Depends on:** T19
 - **Read:** SIMULATOR §3, §5 · EVAL §4
 - **Build:** `make compare SCENARIO= SEEDS=` → runs both strategies on N seeds, bootstrap 95% CI, writes `reports/compare-<scenario>-<seeds>.md/json`; EVAL.md §4 table filled.
@@ -282,9 +283,10 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC1 Reports generated for `normal`, `dinner-spike`, `rider-shortage` with 5 seeds each (committed markdown).
   - AC2 EVAL.md §4 table filled with measured numbers, including any metric where SMART is worse plus a short explanation.
   - AC3 Unit test for the bootstrap CI function with a known distribution.
+- **Evidence:** AC1 `reports/compare-{normal,dinner-spike,rider-shortage}-5seeds.md`. AC2 EVAL.md §4 filled, including where SMART loses (food wait, +0.4–1.0 min delivery) and why. AC3 `grid-and-stats.test.ts > bootstrap CI contains the mean, is deterministic by seed, and narrows with more data` + zero-width case. Also tuned `DEFAULT_PICKUP_ETA_SEC` 420 → 600 s from a sweep (PROGRESS log).
 
 ### T21: Batching
-- [ ] Done
+- [~] Code complete (2026-12-05); awaiting `make check`
 - **Depends on:** T17, T20
 - **Read:** DISPATCH_ENGINE §7 · dispatch-safety INV-2
 - **Build:** `domain/dispatch/batching.ts`; candidate filter allows batch-compatible BUSY riders; orchestration sets `batch_id`; rider task view shows combined trip; offline sim supports batching; compare re-run with batching on/off.
@@ -292,9 +294,10 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC1 Unit tests for each batching condition (same restaurant, window, detour, capacity, not picked up).
   - AC2 `invariant: INV-2` rider never exceeds max_batch under concurrent dispatch (integration).
   - AC3 Compare report `dinner-spike` with batching on vs off committed; README/EVAL updated with measured effect.
+- **Evidence:** AC1 `apps/server/test/unit/dispatch-batching.test.ts` (8 tests, one per rule) pass in the build workspace. AC2 `apps/server/test/integration/batching.test.ts > invariant: INV-2 concurrent dispatch of two batchable orders → one offer to the rider, never above max_batch` (+ batch offer accepted → 2 tasks; different restaurant never batched) — integration run pending. AC3 `reports/compare-{normal,dinner-spike}-5seeds-batching.md`; effect in EVAL.md §4. No separate `batch_id` column: the two orders are linked by rider + `offers.is_batch`, which is all the task view needs (noted in DISPATCH_ENGINE §7).
 
 ### T22: Simulator live mode and dev endpoints
-- [ ] Done
+- [~] Code complete (2026-12-05); AC3/AC4 need a live run on the Mac (👤)
 - **Depends on:** T18, T19
 - **Read:** SIMULATOR §2 · API §9
 - **Build:** `/dev/sim/rider-tokens`, `/dev/sim/reset` (guards), live driver (riders, restaurants, customers via API + sockets/polling), `sim_runs` row, post-run SQL invariant checker.
@@ -303,6 +306,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC2 `/dev/sim/reset` refuses when DB name doesn't end with `_dev` (test).
   - AC3 `make sim SCENARIO=normal RIDERS=2000 DURATION=10m` completes; invariant checker all pass (paste output).
   - AC4 DEMO-4 scripted: kill worker during live sim, restart; checker passes and no order stuck in DISPATCHING > 2 min (paste).
+- **Evidence:** AC1/AC2 `apps/server/test/integration/dev-sim.test.ts` (not registered when SIM_ENABLED=false; ops-only; reset refuses non-`_dev` DBs; tokens work; run start/finish stores invariants; checker flags an INV-7 violation) — integration run pending. NODE_ENV=production + SIM_ENABLED is already rejected by settings (settings.test.ts). AC3/AC4: 👤 terminal 1 `make dev-api`, terminal 2 `make dev-worker`, terminal 3 `make sim RIDERS=200 MINUTES=10` (2,000 riders also works but needs a strong laptop); for DEMO-4 press Ctrl-C in terminal 2 a few minutes in, wait ~30 s, start it again. Paste the checker output here.
 
 ### R2: Phase 2 review (T13–T22)
 - [ ] Done

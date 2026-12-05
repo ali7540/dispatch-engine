@@ -158,8 +158,11 @@ LLM unavailable → `503 DEPENDENCY_UNAVAILABLE` with message "Copilot unavailab
 ## 9. Dev/simulator (only when `SIM_ENABLED=true` and `NODE_ENV !== "production"`, ops role)
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/dev/sim/rider-tokens` | `{count ≤ 20000}` → access tokens for seeded sim riders (bypasses login rate limit; route not registered otherwise, test it) |
-| POST | `/dev/sim/reset` | Truncates operational tables (orders, offers, events) in **dev DB only**; refuses unless DB name ends with `_dev` |
+| POST | `/dev/sim/tokens` | `{role: "rider"\|"restaurant"\|"customer", count 1..20000}` → `{role, expiresInSec, items:[{userId, token, restaurantId?}]}`; riders = simulated riders only; 6 h tokens (bypasses login rate limit) |
+| POST | `/dev/sim/rider-tokens` | `{count}` → same as `tokens` with role rider |
+| POST | `/dev/sim/runs` | `{scenario, seed, config?}` → `201 {id, strategy, startedAt}` (a `sim_runs` row, mode `live`) |
+| POST | `/dev/sim/runs/:id/finish` | `{metrics?}` → runs the SQL invariant checker over the run window: `{id, finishedAt, invariants:[{id, description, violations, examples}], invariantsPassed, db:{orders, delivered, late, p50_delivery_sec}}` |
+| POST | `/dev/sim/reset` | Deletes operational rows (orders, offers, decisions, events, shifts, location history, sim runs) and `de:*` Redis keys in the **dev DB only**; `403` unless the DB name ends with `_dev` |
 
 ## 10. Socket.IO
 Connect: `io(API_URL, { auth: { token } })`. Server validates the token; invalid → `connect_error` `UNAUTHENTICATED`. On connect the server auto-joins: `user:{id}`, plus `rider:{id}` (riders), `restaurant:{id}` (restaurant users), `ops` (ops).

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DETOUR_FACTOR, haversineM, inBBox, withinRadius } from '../../src/domain/geo.ts';
 import { DELIVERY_CAP_PAISE, deliveryFeePaise, itemsTotalPaise, riderPayoutPaise } from '../../src/domain/pricing.ts';
 import { computeDispatchAt, computePromisedAt, readyAtEstimate } from '../../src/domain/dispatch-timing.ts';
+import { istHourOf, speedFor } from '../../src/domain/dispatch/estimates.ts';
 
 const R = 6_371_000;
 /** A point `metres` due north of `p` (exact on a sphere: distance = R × Δlat in radians). */
@@ -53,9 +54,9 @@ describe('invariant: INV-8 pricing is integer paise computed on the server', () 
 
 describe('dispatch timing (DISPATCH_ENGINE §3)', () => {
   const acceptedAt = new Date('2026-12-01T12:00:00Z');
-  it('SMART: ready 12:20, eta 420 s, buffer 120 s → dispatch at 12:11:00', () => {
+  it('SMART: ready 12:20, eta 600 s, buffer 120 s → dispatch at 12:08:00', () => {
     const at = computeDispatchAt({ now: acceptedAt, acceptedAt, prepSec: 1200, strategy: 'SMART' });
-    expect(at.toISOString()).toBe('2026-12-01T12:11:00.000Z');
+    expect(at.toISOString()).toBe('2026-12-01T12:08:00.000Z');
   });
   it('SMART never schedules in the past', () => {
     const at = computeDispatchAt({ now: acceptedAt, acceptedAt, prepSec: 300, strategy: 'SMART' });
@@ -69,5 +70,18 @@ describe('dispatch timing (DISPATCH_ENGINE §3)', () => {
     const readyAt = readyAtEstimate(acceptedAt, 1200);
     const drop = north(MG_ROAD, 5500 / DETOUR_FACTOR); // exactly 1000 s of travel
     expect(computePromisedAt(readyAt, MG_ROAD, drop).toISOString()).toBe('2026-12-01T12:41:40.000Z');
+  });
+  it('regression: E006 promise uses the hour-aware speed when given (dinner peak is slower)', () => {
+    const readyAt = new Date('2026-12-01T15:00:00Z'); // 20:30 IST
+    const drop = north(MG_ROAD, 4200 / DETOUR_FACTOR); // 1000 s at 4.2 m/s
+    expect(istHourOf(readyAt)).toBe(20);
+    expect(speedFor(istHourOf(readyAt))).toBe(4.2);
+    const promised = computePromisedAt(readyAt, MG_ROAD, drop, speedFor(istHourOf(readyAt)));
+    expect(promised.toISOString()).toBe('2026-12-01T15:21:40.000Z');
+    expect(computePromisedAt(readyAt, MG_ROAD, drop).getTime()).toBeLessThan(promised.getTime());
+  });
+  it('istHourOf wraps across midnight', () => {
+    expect(istHourOf(new Date('2026-12-01T18:29:00Z'))).toBe(23);
+    expect(istHourOf(new Date('2026-12-01T18:30:00Z'))).toBe(0);
   });
 });

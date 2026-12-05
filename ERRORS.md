@@ -18,6 +18,17 @@ Every bug found or fixed goes here (use `/fix-bug`). Newest at the top. An empty
 
 ## Entries
 
+### E006: Promised delivery times were too optimistic at peak hours
+- Date: 2026-12-05 · Task: T19 · Area: dispatch
+- Symptom: the first offline simulator runs showed ~52% of orders late against their promise in a *normal* evening, even with idle riders available.
+- Exact error: none (wrong number). `normal` SMART seed 1: `latePct 56.45`.
+- Reproduction: `npm run compare -w @de/simulator -- --scenarios normal --seeds 1` on the commit before the fix.
+- Hypotheses: 1) demand too high, riders queueing (refuted: utilisation 49%, few unassignable); 2) promise uses a flat 5.5 m/s while the dispatcher's own speed table says 4.2 m/s at 19:00–22:00 (confirmed: drop legs ran ~30% longer than promised).
+- Root cause: `computePromisedAt` ignored the hour-of-day speed that `speedFor()` already models.
+- Fix: `computePromisedAt(readyAt, pickup, drop, speedMps)` takes the hour-aware speed; orders service passes `speedFor(istHourOf(readyAt))`. `istHourOf` moved into the domain (engine had its own copy). Late % dropped to ~17–20% in `normal`.
+- Regression test: `pricing-geo-timing.test.ts > regression: E006 promise uses the hour-aware speed when given (dinner peak is slower)`.
+- Lesson: when the system has a model of something (speed by hour), every estimate must use it; the simulator is good at catching inconsistent estimates.
+
 ### E005: Order timeline returned events in random order when timestamps were equal
 - Date: 2026-12-05 · Task: T10/T11 · Area: orders, infra
 - Symptom: `orders.test.ts > invariant: INV-4 every transition writes exactly one event row` failed on the first real run: right events, shuffled order.
