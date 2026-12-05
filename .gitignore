@@ -37,3 +37,4 @@ CLAUDE.local.md
 # local transfer artifacts
 .transfer/
 apps/web/e2e/.fixture.json
+apps/web/e2e/.logins.json

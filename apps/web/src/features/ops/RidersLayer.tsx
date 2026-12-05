@@ -9,9 +9,11 @@ import { OpsRidersSnapshot, SOCKET_EVENTS, type RiderLiveStatus } from '@de/shar
 import { useSocketEvent } from '../../lib/realtime.ts';
 import { getSocket } from '../../lib/socket.ts';
 
+// Validated with the dataviz palette checker: adjacent pairs separable under colour-blindness (ΔE ≥ 14).
+// OFFLINE is deliberately grey; the legend names every colour.
 export const RIDER_COLORS: Record<RiderLiveStatus, string> = {
   IDLE: '#059669',
-  RESERVED: '#d97706',
+  RESERVED: '#7c3aed',
   BUSY: '#ea580c',
   OFFLINE: '#a8a29e',
 };

@@ -77,13 +77,13 @@ export async function isLate(db: Queryable, orderId: string, now: Date): Promise
   return r?.late ?? false;
 }
 
-/** First names for a set of user ids (candidate riders in the decision table, offer recipients). */
-export async function firstNames(db: Queryable, ids: string[]): Promise<Map<string, string>> {
+/** Full names for a set of user ids (candidate riders in the decision table, offer recipients). Ops may see them. */
+export async function userNames(db: Queryable, ids: string[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
   const rows = await many<{ id: string; name: string }>(db, `SELECT id, name FROM users WHERE id = ANY($1::uuid[])`, [
     ids,
   ]);
-  return new Map(rows.map((r) => [r.id, r.name.split(' ')[0] ?? r.name]));
+  return new Map(rows.map((r) => [r.id, r.name]));
 }
 
 export async function listZones(

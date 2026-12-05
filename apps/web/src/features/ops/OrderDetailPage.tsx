@@ -90,7 +90,7 @@ export function OrderDetailPage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section aria-labelledby="offers-heading" className="grid gap-2">
+        <section aria-labelledby="offers-heading" className="grid content-start gap-2">
           <h2 id="offers-heading" className="text-lg font-semibold">
             Offers
           </h2>
@@ -107,7 +107,7 @@ export function OrderDetailPage() {
             ]}
           />
         </section>
-        <section aria-labelledby="timeline-heading" className="grid gap-2">
+        <section aria-labelledby="timeline-heading" className="grid content-start gap-2">
           <h2 id="timeline-heading" className="text-lg font-semibold">
             Timeline
           </h2>

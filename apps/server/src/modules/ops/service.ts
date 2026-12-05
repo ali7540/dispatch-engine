@@ -88,7 +88,7 @@ export function createOpsService(deps: AppDeps) {
         ...offers.map((o) => o.riderId),
         ...decisions.flatMap((d) => d.candidates.map((c) => c.riderId)),
       ];
-      const names = await repo.firstNames(db, [...new Set(riderIds)]);
+      const names = await repo.userNames(db, [...new Set(riderIds)]);
       const decisionViews: DispatchDecision[] = decisions.map((d) => ({
         id: d.id,
         orderId: d.orderId,

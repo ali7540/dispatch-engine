@@ -317,7 +317,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 ## Phase 3: Web apps
 
 ### T23: Web shell
-- [~] Code written 2026-12-05; awaiting `npm install`, `make check`, `make test-e2e` and a Lighthouse run
+- [~] Verified except the Lighthouse score (AC4, second half): needs the `lighthouse` package (👤 approve the download)
 - **Depends on:** T06, T18
 - **Read:** frontend.md · ARCHITECTURE §4.2 · API §1, §3, §10
 - **Build:** Vite 8 + React 19 + TS + Tailwind v4 + React Router + TanStack Query; `apiClient` (in-memory token, single refresh retry), socket client, auth pages, role guards + layouts, shared components (Badge, Table, Drawer, Countdown, MapBase with react-leaflet 5, Empty/Error/Loading states).
@@ -326,11 +326,11 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC2 Login as each demo role lands on the right area; wrong-role URL redirects (Playwright smoke).
   - AC3 Access token never written to localStorage/sessionStorage (test inspects storage).
   - AC4 `make lint typecheck` clean; Lighthouse accessibility ≥ 90 on login page (paste score).
-- **Evidence (so far):** AC1 `apps/web/test/api-client.test.ts` (token sent; 401 → one refresh → retry; refresh fails → session cleared + onSessionExpired, no loop; concurrent 401s share one refresh; envelope → ApiError; non-JSON error) and `countdown.test.tsx`. AC2 guard rules in `test/auth.test.tsx` (signed out → /login, wrong role → own area, `/` → home) + browser smoke `e2e/login-roles.spec.ts` (each demo role, wrong-role URL, reload restores session). AC3 `test/auth.test.tsx` + the e2e checks web storage stays empty. AC4 pending.
+- **Evidence (so far):** AC1 `apps/web/test/api-client.test.ts` (token sent; 401 → one refresh → retry; refresh fails → session cleared + onSessionExpired, no loop; concurrent 401s share one refresh; envelope → ApiError; non-JSON error) and `countdown.test.tsx`. AC2 guard rules in `test/auth.test.tsx` (signed out → /login, wrong role → own area, `/` → home) + browser smoke `e2e/login-roles.spec.ts` (each demo role, wrong-role URL, reload restores session). AC3 `test/auth.test.tsx` + the e2e checks web storage stays empty. AC2/AC3 in the browser: `e2e/04-login-roles.spec.ts` (4 roles, wrong-role redirect after a full reload, web storage empty) green in 3 runs. AC4: `make lint typecheck` clean; Lighthouse pending.
 
 ### T24: Customer app
-- [~] Code complete 2026-12-05; screenshots (AC3) and the browser run come in the Phase 3 test pass
-- **Evidence (so far):** AC1 `apps/web/test/customer.test.tsx > checkout (AC1) > double-clicking "Place order" sends one request with one Idempotency-Key and opens tracking` + `a retry after an error reuses the same key; changing the cart makes a new one`. AC2 `tracking page (AC2) > updates the status from an order:status socket event without a reload, and joins the order room` (Playwright in T29). AC3 states: `order history states (AC3)`, tracking error state; screenshots pending. Server: `GET /orders/:id/tracking` (`delivery.test.ts > customer tracking (T24)`, unit `tracking-eta.test.ts`); review finding 7 fixed (notifier ETA uses hour-of-day speed).
+- [x] Done (verified 2026-12-05: `make check` green + e2e green)
+- **Evidence (so far):** AC1 `apps/web/test/customer.test.tsx > checkout (AC1) > double-clicking "Place order" sends one request with one Idempotency-Key and opens tracking` + `a retry after an error reuses the same key; changing the cart makes a new one`. AC2 `tracking page (AC2) > updates the status from an order:status socket event without a reload, and joins the order room` (Playwright in T29). AC3 states: `order history states (AC3)`, tracking error state; screenshots pending. Server: `GET /orders/:id/tracking` (`delivery.test.ts > customer tracking (T24)`, unit `tracking-eta.test.ts`); review finding 7 fixed (notifier ETA uses hour-of-day speed). E2E (2026-12-05, `make test-e2e`, 3 consecutive green runs, 7/7 in 1.7–1.8 min): AC2 in a real browser `e2e: DEMO-1 …` (tracking turns Assigned → Picked up → Delivered with no reload). AC3 screenshots `docs/screenshots/T24-orders-empty.png`, `T24-tracking-error.png`, `T24-tracking-live.png`, `T24-tracking-delivered.png`; loading states covered by component tests.
 - **Depends on:** T23
 - **Read:** PRD FR-CUS-* · API §4–5, §10
 - **Build:** drop-location picker (map + address text), restaurant list, menu + cart, checkout with Idempotency-Key, tracking page (status timeline, rider marker, ETA), history, cancel when PLACED.
@@ -340,8 +340,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 Loading/empty/error states present for list, menu, tracking (screenshots in `docs/screenshots/T24-*`).
 
 ### T25: Restaurant panel
-- [~] Code complete 2026-12-05; Playwright (AC1) and screenshots (AC3) come in the Phase 3 test pass
-- **Evidence (so far):** AC1 component level `apps/web/test/restaurant.test.tsx > order queue > AC1: a restaurant:new-order event shows the order at once with a "new" badge, no refresh` (chime via Web Audio, tab title count). AC2 `AC2: marking a cancelled order ready shows the server message`. Also accept with chosen prep time, lane grouping, version-safe upsert. Menu availability toggle is optimistic with rollback.
+- [x] Done (verified 2026-12-05: `make check` green + e2e green)
+- **Evidence (so far):** AC1 component level `apps/web/test/restaurant.test.tsx > order queue > AC1: a restaurant:new-order event shows the order at once with a "new" badge, no refresh` (chime via Web Audio, tab title count). AC2 `AC2: marking a cancelled order ready shows the server message`. Also accept with chosen prep time, lane grouping, version-safe upsert. Menu availability toggle is optimistic with rollback. E2E (2026-12-05, `make test-e2e`, 3 consecutive green runs, 7/7 in 1.7–1.8 min): AC1 `e2e: DEMO-1 …` asserts the new order is in the New lane within 2 s (`toBeVisible({ timeout: 2000 })`) with the "1 new" badge. AC3 `docs/screenshots/T25-new-order.png`.
 - **Depends on:** T23
 - **Read:** PRD FR-RES-* · API §4–5
 - **Build:** live order queue (new-order sound + badge), accept with prep time, reject with reason, prep-time adjust, mark ready, open/close toggle, item availability.
@@ -351,8 +351,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 Screenshots `docs/screenshots/T25-*`.
 
 ### T26: Rider app (mobile web)
-- [~] Code complete 2026-12-05; mobile screenshot (AC4) comes in the Phase 3 test pass
-- **Evidence (so far):** AC1 `apps/web/test/rider.test.tsx > offer card > AC1: the countdown reaches 0 and the card is replaced`. AC2 `AC2: a double tap on Accept sends one request with an Idempotency-Key` (key per offer). AC3 `task card (AC3) > "Picked up" is disabled with the reason until the food is ready` + `a geofence refusal shows the distance`. Server: new `GET /rider/shift` (`riders.test.ts > shift state (T26)`). Location sharing: phone GPS (permission errors shown) or simulated movement toward the current target (dev/demo, `VITE_SIM_MOVEMENT`).
+- [x] Done (verified 2026-12-05: `make check` green + e2e green)
+- **Evidence (so far):** AC1 `apps/web/test/rider.test.tsx > offer card > AC1: the countdown reaches 0 and the card is replaced`. AC2 `AC2: a double tap on Accept sends one request with an Idempotency-Key` (key per offer). AC3 `task card (AC3) > "Picked up" is disabled with the reason until the food is ready` + `a geofence refusal shows the distance`. Server: new `GET /rider/shift` (`riders.test.ts > shift state (T26)`). Location sharing: phone GPS (permission errors shown) or simulated movement toward the current target (dev/demo, `VITE_SIM_MOVEMENT`). E2E (2026-12-05, `make test-e2e`, 3 consecutive green runs, 7/7 in 1.7–1.8 min): AC3 in the browser (`Picked up` disabled with reason, then enabled when the kitchen marks ready). AC4 rider contexts run at 360×740 (mobile, touch): `docs/screenshots/T26-offer-360x740.png`, `T26-waiting-for-food-360x740.png`.
 - **Depends on:** T23
 - **Read:** PRD FR-RID-* · API §6, §5 (task actions) · frontend.md (UX)
 - **Build:** shift toggle, location sharing (geolocation API with permission handling; dev "simulate movement" toggle moving toward the current target), offer card with countdown + accept/decline, task flow with geofence errors, external navigation link (OSM/Google Maps URL), earnings today.
@@ -363,8 +363,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC4 Works at 360×740 viewport (Playwright mobile project screenshot).
 
 ### T27: Ops: live map, orders, order detail with decision explainer
-- [~] Code complete 2026-12-05; AC1 (10k-rider fps recording) and the browser runs of AC2/AC3 come in the Phase 3 test pass
-- **Evidence (so far):** Server `apps/server/test/integration/ops.test.ts` (8 tests: list filters + cursor, late filter, 401/403/400, AC2 server side `detail returns the decision record exactly as stored…`, AC3 server side `requires a reason, re-dispatches without the current rider, releases them and writes the audit log`, 409 + 403, zones GeoJSON, rider detail). Web `apps/web/test/ops.test.tsx` (`AC2: the decision table shows the API numbers unchanged and the chosen rider`, `AC3: reassign needs a reason, then posts it`, why-chosen summaries). Rider layer: one canvas, markers reused, ≤ 2 redraws/s, viewport sent on pan/zoom. Bug E013 found and fixed.
+- [x] Done (verified 2026-12-05: `make check` green + e2e green + perf run)
+- **Evidence (so far):** Server `apps/server/test/integration/ops.test.ts` (8 tests: list filters + cursor, late filter, 401/403/400, AC2 server side `detail returns the decision record exactly as stored…`, AC3 server side `requires a reason, re-dispatches without the current rider, releases them and writes the audit log`, 409 + 403, zones GeoJSON, rider detail). Web `apps/web/test/ops.test.tsx` (`AC2: the decision table shows the API numbers unchanged and the chosen rider`, `AC3: reassign needs a reason, then posts it`, why-chosen summaries). Rider layer: one canvas, markers reused, ≤ 2 redraws/s, viewport sent on pan/zoom. Bug E013 found and fixed. AC1 `npm run e2e:perf -w @de/web` → `perf: ops live map ≥ 30 fps while panning with 10k riders`: 10,000 riders in the live index, 5,000 drawn in view (per-viewport cap), 5.2 s of continuous panning: **60 fps**, worst frame 16.8 ms (headless Chromium on the human's MacBook Pro; requestAnimationFrame count, not the DevTools panel). Screenshot `docs/screenshots/T27-live-map-10k.png`. AC2 `e2e: DEMO-1 …` compares every candidate cost cell with the `/ops/orders/:id` response (`T27-decision-explainer.png`). AC3 `e2e: DEMO-2 …` (reason required, REASSIGN row with the reason on the Audit page; `T27-audit-reassign.png`).
 - **Depends on:** T23, T16
 - **Read:** PRD FR-OPS-1, -2 · API §7 · frontend.md (Maps)
 - **Build:** canvas rider layer from `ops:riders-snapshot` with viewport updates, zone polygons, order markers, rider/order drawers; orders table with filters + pagination; order detail (timeline, offers, decision table with term breakdown + "why chosen" summary computed client-side from terms), reassign/retry dialogs (reason required).
@@ -374,8 +374,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 Reassign requires a reason and appears in audit log (e2e).
 
 ### T28: Ops analytics, dispatch config, alerts
-- [~] Code complete 2026-12-05; AC3 (EXPLAIN over 100k fixture orders) comes in the Phase 3 test pass
-- **Evidence (so far):** AC1 `apps/server/test/integration/analytics.test.ts > analytics summary (AC1) > matches hand-computed KPIs for a fixture window, and the zone filter` (p50 2400 s, p90 2880 s, late 50 %, rider wait 150 s, food wait 210 s, acceptance 66.7 %, 1.5 offers/assigned). AC2 `dispatch config (AC2) > config > PUT creates new version, audited; worker picks it up within 10 s (next dispatch attempt)` (decision records strategy NEAREST + new config_version). Also: timeseries bucket filling, 30 s cache, 400/403, weight-range validation, alerts list + live relay (`ops:alert`). Web: `apps/web/test/analytics.test.tsx`. Migration 0004 adds the time/zone indexes.
+- [x] Done (verified 2026-12-05: `make check` green + EXPLAIN report)
+- **Evidence (so far):** AC1 `apps/server/test/integration/analytics.test.ts > analytics summary (AC1) > matches hand-computed KPIs for a fixture window, and the zone filter` (p50 2400 s, p90 2880 s, late 50 %, rider wait 150 s, food wait 210 s, acceptance 66.7 %, 1.5 offers/assigned). AC2 `dispatch config (AC2) > config > PUT creates new version, audited; worker picks it up within 10 s (next dispatch attempt)` (decision records strategy NEAREST + new config_version). Also: timeseries bucket filling, 30 s cache, 400/403, weight-range validation, alerts list + live relay (`ops:alert`). Web: `apps/web/test/analytics.test.tsx`. Migration 0004 adds the time/zone indexes. AC3 `reports/T28-analytics-explain.md`: summary KPI query over 100k fixture orders → BRIN bitmap scan 2.19 ms (24 h), btree `orders_placed_idx` 0.19 ms (1 h), `orders_zone_placed_idx` 0.58 ms (zone).
 - **Depends on:** T27
 - **Read:** PRD FR-OPS-3, -4, -6 · DISPATCH_ENGINE §13 · API §7 analytics/config/alerts
 - **Build:** analytics endpoints (summary, timeseries; SQL with time-range indexes; 30 s cache), KPI cards + charts, zone filter; config page (strategy + weights, versioned, audited, validation ranges); alerts feed (socket + list).
@@ -385,7 +385,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 Analytics queries use indexes (EXPLAIN pasted for summary query over 100k fixture orders).
 
 ### T29: E2E cross-role flows
-- [~] Code complete 2026-12-05; first run pending (needs `npx playwright install chromium`)
+- [x] Done (verified 2026-12-05: 3 consecutive green runs)
+- **Evidence:** `make test-e2e` → `7 passed (1.7m)` / `(1.8m)` / `(1.8m)`: AC1 `e2e: DEMO-1 full order lifecycle across customer, restaurant, rider, ops` (37 s). AC2 `e2e: DEMO-2 rider ignores offer → next rider gets it` (8–23 s). AC3 `e2e: cancel while PLACED` (2–3 s). Suite < 5 min. Logins are self-throttled to respect the 10/min/IP limit (the limit itself is unchanged).
 - **Build so far:** `apps/web/playwright.config.ts` starts its own stack from `.env.test` (`e2e:prepare` resets + seeds the TEST DB and writes `e2e/.fixture.json`; API :3100 + worker with `DISPATCH_OFFER_TTL_SEC=5`; Vite :5174); OSM tiles blocked; riders move through Playwright geolocation emulation (≤ 19 m/s, keep-alive so GPS stays fresh). Specs: `01-cancel` (AC3), `02-demo1` (AC1 + T24 AC2, T25 AC1, T26 AC3/AC4, T27 AC2), `03-demo2` (AC2 + T27 AC3), `04-login-roles` (T23 AC2/AC3). Mobile rider contexts are 360×740.
 - **Depends on:** T24, T25, T26, T27
 - **Read:** TESTING §1, §5 · PRD §4 (DEMO-1, -2)

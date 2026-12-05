@@ -18,7 +18,8 @@
     "test:coverage": "vitest run --coverage",
     "e2e:prepare": "tsx --env-file=../../.env.test src/entrypoints/e2e-prepare.ts",
     "e2e:api": "tsx --env-file=../../.env.test src/entrypoints/api.ts",
-    "e2e:worker": "tsx --env-file=../../.env.test src/entrypoints/worker.ts"
+    "e2e:worker": "tsx --env-file=../../.env.test src/entrypoints/worker.ts",
+    "e2e:perf-riders": "tsx --env-file=../../.env.test src/entrypoints/e2e-perf-riders.ts"
   },
   "dependencies": {
     "@de/shared": "*",

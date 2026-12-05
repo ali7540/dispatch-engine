@@ -22,7 +22,11 @@ export default defineConfig({
     trace: 'retain-on-failure',
     viewport: { width: 1280, height: 800 },
   },
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+  projects: [
+    { name: 'chromium', use: { browserName: 'chromium' }, testIgnore: /perf\// },
+    // T27 AC1 measurement, run on demand: `npm run e2e:perf -w @de/web` (not part of `make test-e2e`).
+    { name: 'perf', use: { browserName: 'chromium' }, testMatch: /perf\/.*\.spec\.ts/ },
+  ],
   webServer: [
     {
       // Prepare first (it flushes Redis), then API + worker together.
