@@ -65,5 +65,6 @@ What *was* verified in the build session: 51 pure unit tests (domain state machi
 | | | | | | |
 
 ## Log
+- 2026-12-05: First run on the human's Mac: `npm install` OK (353 pkgs, 0 vulns), docker started. Prettier reformatted 43 files; fixed 1 tsc + 1 eslint error (E004). Lint and typecheck verified clean by the agent via the device shell. Tests pending (need Docker on the Mac). Follow-ups: prom-client deprecated → @prometheus-io/client; ESLint 9 out of support → ESLint 10.
 - 2026-11-30: Phase 1 build (T01–T12): monorepo, Docker infra, server skeleton, shared contracts, migrations and seed, CI, auth, restaurants, orders with idempotency, restaurant lifecycle, outbox relay and stream consumers, rider shifts and location ingest. Decisions: plain `pg` instead of Kysely (ADR-0012); 4-phase plan; built-in argon2. Bugs found and fixed while building: E001–E003. Verification: see Current state. Commits are one per task, reconstructed in task order at the end of the session, so intermediate commits may not build on their own.
 - 2026-11-30: Design: agent pack created (AGENTS/CLAUDE, rules, skills, docs, ADRs, evals, tasks). Decisions: food delivery; Node 26 + TS + Express 5; PostGIS + Redis GEO; Redis Streams + BullMQ; Leaflet + OSM; Python ML service with baselines; read-only copilot via OpenAI-compatible API (Gemini default); 4 web apps; deployment decided later.

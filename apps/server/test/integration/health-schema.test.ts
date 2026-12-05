@@ -69,7 +69,10 @@ describe('health & errors (T02)', () => {
 
   it('/metrics is open in test/dev and requires a token in production', async () => {
     expect((await request(t.app).get('/metrics')).status).toBe(200);
-    const prod = buildApp({ ...t.deps, settings: { ...t.deps.settings, isProduction: true, metricsToken: 'prod-token-123' } });
+    const prod = buildApp({
+      ...t.deps,
+      settings: { ...t.deps.settings, isProduction: true, metricsToken: 'prod-token-123' },
+    });
     expect((await request(prod).get('/metrics')).status).toBe(401);
     expect((await request(prod).get('/metrics').set('authorization', 'Bearer prod-token-123')).status).toBe(200);
   });
@@ -124,9 +127,15 @@ describe('schema backstops (T04)', () => {
 
   it('one open shift per rider (unique partial index)', async () => {
     const rider = await makeUser(t, 'rider');
-    await t.deps.db.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, now())`, [uuidv7(), rider.id]);
+    await t.deps.db.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, now())`, [
+      uuidv7(),
+      rider.id,
+    ]);
     await expect(
-      t.deps.db.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, now())`, [uuidv7(), rider.id]),
+      t.deps.db.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, now())`, [
+        uuidv7(),
+        rider.id,
+      ]),
     ).rejects.toThrow('rider_shifts_one_open_idx');
   });
 

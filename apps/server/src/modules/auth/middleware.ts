@@ -33,7 +33,8 @@ export function requireAuth(deps: AppDeps): RequestHandler {
 export function requireRole(...roles: Role[]): RequestHandler {
   return (req, _res, next) => {
     if (!req.user) throw new AppError('UNAUTHENTICATED', 'Not authenticated');
-    if (!roles.includes(req.user.role)) throw new AppError('FORBIDDEN', `This action requires role: ${roles.join(' or ')}`);
+    if (!roles.includes(req.user.role))
+      throw new AppError('FORBIDDEN', `This action requires role: ${roles.join(' or ')}`);
     next();
   };
 }

@@ -41,18 +41,41 @@ export async function ensureGroup(redis: Redis, stream: string, group: string): 
  * Process one batch. Returns number of messages handled.
  * New messages first; then retry pending ones that previously failed (delivery count tracked by Redis).
  */
-export async function consumeOnce(redis: Redis, cfg: ConsumerConfig, logger: Logger, metrics?: Metrics): Promise<number> {
+export async function consumeOnce(
+  redis: Redis,
+  cfg: ConsumerConfig,
+  logger: Logger,
+  metrics?: Metrics,
+): Promise<number> {
   const maxAttempts = cfg.maxAttempts ?? 5;
   const batch = cfg.batch ?? 100;
 
   // 1) Retry pending messages (failed earlier, still un-acked) for this consumer.
-  const pending = (await redis.xpending(cfg.stream, cfg.name, '-', '+', batch, cfg.consumerId)) as [string, string, number, number][];
+  const pending = (await redis.xpending(cfg.stream, cfg.name, '-', '+', batch, cfg.consumerId)) as [
+    string,
+    string,
+    number,
+    number,
+  ][];
   const retries: [string, string[]][] = [];
   for (const [id, , , deliveries] of pending) {
     const entries = (await redis.xrange(cfg.stream, id, id)) as [string, string[]][];
     if (entries[0]) {
       if (deliveries >= maxAttempts) {
-        await redis.xadd(keys.stream('dlq'), 'MAXLEN', '~', 10_000, '*', 'stream', cfg.stream, 'group', cfg.name, 'streamId', id, ...entries[0][1]);
+        await redis.xadd(
+          keys.stream('dlq'),
+          'MAXLEN',
+          '~',
+          10_000,
+          '*',
+          'stream',
+          cfg.stream,
+          'group',
+          cfg.name,
+          'streamId',
+          id,
+          ...entries[0][1],
+        );
         await redis.xack(cfg.stream, cfg.name, id);
         logger.error({ consumer: cfg.name, streamId: id }, 'message moved to DLQ after max attempts');
       } else {
@@ -69,10 +92,16 @@ export async function consumeOnce(redis: Redis, cfg: ConsumerConfig, logger: Log
 
   // 2) Read new messages.
   const res = (await redis.xreadgroup(
-    'GROUP', cfg.name, cfg.consumerId,
-    'COUNT', batch,
-    'BLOCK', cfg.blockMs ?? 1000,
-    'STREAMS', cfg.stream, '>',
+    'GROUP',
+    cfg.name,
+    cfg.consumerId,
+    'COUNT',
+    batch,
+    'BLOCK',
+    cfg.blockMs ?? 1000,
+    'STREAMS',
+    cfg.stream,
+    '>',
   )) as [string, [string, string[]][]][] | null;
   const fresh = res?.[0]?.[1] ?? [];
 
@@ -99,7 +128,12 @@ export async function consumeOnce(redis: Redis, cfg: ConsumerConfig, logger: Log
   return handled;
 }
 
-export function startConsumer(redis: Redis, cfg: ConsumerConfig, logger: Logger, metrics?: Metrics): () => Promise<void> {
+export function startConsumer(
+  redis: Redis,
+  cfg: ConsumerConfig,
+  logger: Logger,
+  metrics?: Metrics,
+): () => Promise<void> {
   // XREADGROUP BLOCK blocks its connection, so each consumer gets its own Redis connection.
   const conn = redis.duplicate();
   let running = true;

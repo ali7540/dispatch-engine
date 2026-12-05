@@ -39,7 +39,11 @@ export async function many<T extends QueryResultRow>(db: Queryable, sql: string,
 }
 
 /** Convenience: first row or null. */
-export async function one<T extends QueryResultRow>(db: Queryable, sql: string, params: unknown[] = []): Promise<T | null> {
+export async function one<T extends QueryResultRow>(
+  db: Queryable,
+  sql: string,
+  params: unknown[] = [],
+): Promise<T | null> {
   const res = await db.query<T>(sql, params);
   return res.rows[0] ?? null;
 }

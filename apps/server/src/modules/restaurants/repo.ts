@@ -24,8 +24,16 @@ export interface MenuItemRow {
 }
 
 type RawRestaurant = {
-  id: string; owner_user_id: string; name: string; loc_lat: number; loc_lng: number; zone_id: string;
-  address_text: string; is_open: boolean; default_prep_sec: number; avg_prep_sec: number | null;
+  id: string;
+  owner_user_id: string;
+  name: string;
+  loc_lat: number;
+  loc_lng: number;
+  zone_id: string;
+  address_text: string;
+  is_open: boolean;
+  default_prep_sec: number;
+  avg_prep_sec: number | null;
 };
 const COLS = `r.id, r.owner_user_id, r.name, ${latLngSql('r.location', 'loc')}, r.zone_id, r.address_text, r.is_open,
   r.default_prep_sec, r.avg_prep_sec`;
@@ -53,7 +61,12 @@ const mapItem = (m: RawItem): MenuItemRow => ({
 export const NEARBY_RADIUS_M = 7000;
 
 /** Open restaurants within 7 km, nearest first (GIST index: ST_DWithin filter + KNN `<->` order). */
-export async function listNearby(db: Queryable, at: LatLng, limit: number, offset: number): Promise<(RestaurantRow & { distanceM: number })[]> {
+export async function listNearby(
+  db: Queryable,
+  at: LatLng,
+  limit: number,
+  offset: number,
+): Promise<(RestaurantRow & { distanceM: number })[]> {
   const rows = await many<RawRestaurant & { distance_m: number }>(
     db,
     `SELECT ${COLS}, ST_Distance(r.location, $1::geography) AS distance_m
@@ -94,7 +107,11 @@ export async function findMenuItems(db: Queryable, restaurantId: string, ids: st
   return rows.map(mapItem);
 }
 
-export async function updateRestaurant(db: Queryable, id: string, patch: { isOpen?: boolean | undefined; defaultPrepSec?: number | undefined }): Promise<void> {
+export async function updateRestaurant(
+  db: Queryable,
+  id: string,
+  patch: { isOpen?: boolean | undefined; defaultPrepSec?: number | undefined },
+): Promise<void> {
   await db.query(
     `UPDATE restaurants SET is_open = COALESCE($2, is_open), default_prep_sec = COALESCE($3, default_prep_sec) WHERE id = $1`,
     [id, patch.isOpen ?? null, patch.defaultPrepSec ?? null],
@@ -120,6 +137,8 @@ export async function updateMenuItem(
 
 /** Zone that contains a point (null = outside the service area). */
 export async function zoneAt(db: Queryable, p: LatLng): Promise<string | null> {
-  const r = await one<{ id: string }>(db, `SELECT id FROM zones WHERE ST_Covers(boundary, $1::geography) LIMIT 1`, [pointEwkt(p)]);
+  const r = await one<{ id: string }>(db, `SELECT id FROM zones WHERE ST_Covers(boundary, $1::geography) LIMIT 1`, [
+    pointEwkt(p),
+  ]);
   return r?.id ?? null;
 }

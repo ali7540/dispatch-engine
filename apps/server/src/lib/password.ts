@@ -7,9 +7,15 @@ const PARAMS = { memory: 65_536, passes: 3, parallelism: 4, tagLength: 32 } as c
 
 const b64 = (buf: Buffer) => buf.toString('base64').replace(/=+$/, '');
 
-function derive(password: string, nonce: Buffer, p: { memory: number; passes: number; parallelism: number; tagLength: number }) {
+function derive(
+  password: string,
+  nonce: Buffer,
+  p: { memory: number; passes: number; parallelism: number; tagLength: number },
+) {
   return new Promise<Buffer>((resolve, reject) => {
-    argon2('argon2id', { message: password, nonce, ...p }, (err, key) => (err ? reject(err) : resolve(Buffer.from(key))));
+    argon2('argon2id', { message: password, nonce, ...p }, (err, key) =>
+      err ? reject(err) : resolve(Buffer.from(key)),
+    );
   });
 }
 

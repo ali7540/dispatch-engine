@@ -40,9 +40,14 @@ export async function enforceLimit(redis: Redis, clock: Clock, rule: LimitRule, 
   )) as [number, number, number];
   if (res[0] !== 1) {
     const retryAfterSec = Math.max(1, Math.ceil(res[2] / 1000));
-    throw new AppError('RATE_LIMITED', 'Too many requests, slow down', { bucket: rule.bucket, retryAfterSec }, {
-      'Retry-After': String(retryAfterSec),
-    });
+    throw new AppError(
+      'RATE_LIMITED',
+      'Too many requests, slow down',
+      { bucket: rule.bucket, retryAfterSec },
+      {
+        'Retry-After': String(retryAfterSec),
+      },
+    );
   }
 }
 

@@ -22,7 +22,9 @@ const cookieFrom = (res: request.Response): string => {
 
 describe('register & login', () => {
   it('register → 201 with access token + httpOnly refresh cookie; role is always customer', async () => {
-    const res = await request(t.app).post(api('/auth/register')).send({ email: 'New@Test.local', password: 'long-enough-pw', name: 'New' });
+    const res = await request(t.app)
+      .post(api('/auth/register'))
+      .send({ email: 'New@Test.local', password: 'long-enough-pw', name: 'New' });
     expect(res.status).toBe(201);
     expect(res.body.user).toMatchObject({ email: 'new@test.local', role: 'customer' });
     expect(typeof res.body.accessToken).toBe('string');
@@ -32,7 +34,9 @@ describe('register & login', () => {
   });
 
   it('register rejects role escalation attempts (strict schema)', async () => {
-    const res = await request(t.app).post(api('/auth/register')).send({ email: 'x@test.local', password: 'long-enough-pw', name: 'X', role: 'ops' });
+    const res = await request(t.app)
+      .post(api('/auth/register'))
+      .send({ email: 'x@test.local', password: 'long-enough-pw', name: 'X', role: 'ops' });
     expect(res.status).toBe(400);
   });
 
@@ -45,7 +49,9 @@ describe('register & login', () => {
   it('wrong password and unknown email give the same 401 message', async () => {
     const u = await makeUser(t, 'customer');
     const a = await request(t.app).post(api('/auth/login')).send({ email: u.email, password: 'wrong-password' });
-    const b = await request(t.app).post(api('/auth/login')).send({ email: 'nobody@test.local', password: 'wrong-password' });
+    const b = await request(t.app)
+      .post(api('/auth/login'))
+      .send({ email: 'nobody@test.local', password: 'wrong-password' });
     expect(a.status).toBe(401);
     expect(b.status).toBe(401);
     expect(a.body.error.message).toBe(b.body.error.message);
@@ -68,7 +74,9 @@ describe('register & login', () => {
   });
 
   it('password hash never appears in any response', async () => {
-    const reg = await request(t.app).post(api('/auth/register')).send({ email: 'h@test.local', password: 'long-enough-pw', name: 'H' });
+    const reg = await request(t.app)
+      .post(api('/auth/register'))
+      .send({ email: 'h@test.local', password: 'long-enough-pw', name: 'H' });
     const me = await request(t.app).get(api('/me')).set('authorization', `Bearer ${reg.body.accessToken}`);
     for (const body of [reg.body, me.body]) {
       const s = JSON.stringify(body);
@@ -99,7 +107,9 @@ describe('refresh tokens (ADR-0006)', () => {
 
   it('concurrent refresh with same token: exactly one succeeds', async () => {
     const c1 = await loggedIn();
-    const results = await Promise.all(Array.from({ length: 5 }, () => request(t.app).post(api('/auth/refresh')).set('cookie', c1)));
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => request(t.app).post(api('/auth/refresh')).set('cookie', c1)),
+    );
     expect(results.filter((r) => r.status === 200)).toHaveLength(1);
   });
 
@@ -107,7 +117,9 @@ describe('refresh tokens (ADR-0006)', () => {
     const u = await makeUser(t, 'customer');
     const login = await request(t.app).post(api('/auth/login')).send({ email: u.email, password: PASSWORD });
     const c = cookieFrom(login);
-    expect((await request(t.app).post(api('/auth/logout')).set('authorization', `Bearer ${login.body.accessToken}`)).status).toBe(204);
+    expect(
+      (await request(t.app).post(api('/auth/logout')).set('authorization', `Bearer ${login.body.accessToken}`)).status,
+    ).toBe(204);
     expect((await request(t.app).post(api('/auth/refresh')).set('cookie', c)).status).toBe(401);
   });
 });
@@ -126,7 +138,9 @@ describe('rbac', () => {
     const users = Object.fromEntries(await Promise.all(roles.map(async (r) => [r, await makeUser(t, r)] as const)));
     for (const route of routes) {
       for (const role of roles.filter((r) => !route.allowed.includes(r))) {
-        const res = await request(t.app)[route.method](api(route.path)).set('authorization', `Bearer ${users[role]!.token}`);
+        const agent = request(t.app);
+        const call = route.method === 'get' ? agent.get(api(route.path)) : agent.post(api(route.path));
+        const res = await call.set('authorization', `Bearer ${users[role]!.token}`);
         expect(res.status, `${role} ${route.method} ${route.path}`).toBe(403);
       }
     }
@@ -136,7 +150,8 @@ describe('rbac', () => {
 describe('rate limits', () => {
   it('6th login per email within a minute → 429 with Retry-After', async () => {
     const u = await makeUser(t, 'customer');
-    for (let i = 0; i < 5; i++) await request(t.app).post(api('/auth/login')).send({ email: u.email, password: 'wrong-password' });
+    for (let i = 0; i < 5; i++)
+      await request(t.app).post(api('/auth/login')).send({ email: u.email, password: 'wrong-password' });
     const res = await request(t.app).post(api('/auth/login')).send({ email: u.email, password: PASSWORD });
     expect(res.status).toBe(429);
     expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
@@ -147,7 +162,8 @@ describe('rate limits', () => {
     const b = await makeUser(t, 'customer');
     // Exhaust A's general bucket (300/min) directly for speed, then compare A and B.
     const { enforceLimit, LIMITS } = await import('../../src/lib/rate-limit.ts');
-    for (let i = 0; i < LIMITS.generalPerUser.limit; i++) await enforceLimit(t.deps.redis, t.clock, LIMITS.generalPerUser, a.id);
+    for (let i = 0; i < LIMITS.generalPerUser.limit; i++)
+      await enforceLimit(t.deps.redis, t.clock, LIMITS.generalPerUser, a.id);
     expect((await request(t.app).get(api('/me')).set('authorization', `Bearer ${a.token}`)).status).toBe(429);
     expect((await request(t.app).get(api('/me')).set('authorization', `Bearer ${b.token}`)).status).toBe(200);
   });

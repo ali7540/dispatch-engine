@@ -24,8 +24,14 @@ export default tseslint.config(
         'error',
         {
           patterns: [
-            { group: ['**/db/**', '**/redis/**', '**/modules/**', '**/events/**', '**/jobs/**', '**/config/**'], message: 'domain/** must be pure: no I/O imports.' },
-            { group: ['pg', 'ioredis', 'express', 'node:fs', 'node:net', 'node:http'], message: 'domain/** must be pure: no I/O imports.' },
+            {
+              group: ['**/db/**', '**/redis/**', '**/modules/**', '**/events/**', '**/jobs/**', '**/config/**'],
+              message: 'domain/** must be pure: no I/O imports.',
+            },
+            {
+              group: ['pg', 'ioredis', 'express', 'node:fs', 'node:net', 'node:http'],
+              message: 'domain/** must be pure: no I/O imports.',
+            },
           ],
         },
       ],

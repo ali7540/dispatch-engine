@@ -15,7 +15,13 @@ beforeEach(() => t.reset());
 afterAll(() => t.close());
 
 const newEvent = (aggregateId = uuidv7()) =>
-  insertEvent(t.deps.db, { aggregateType: 'order', aggregateId, type: 'order.placed', payload: { n: 1 }, at: t.clock.now() });
+  insertEvent(t.deps.db, {
+    aggregateType: 'order',
+    aggregateId,
+    type: 'order.placed',
+    payload: { n: 1 },
+    at: t.clock.now(),
+  });
 
 describe('outbox relay', () => {
   it('publishes each event exactly once to the right stream and sets published_at', async () => {
@@ -37,10 +43,37 @@ describe('outbox relay', () => {
     expect(await t.deps.redis.xlen(keys.stream('orders'))).toBe(2); // duplicate on the stream
 
     const seen: string[] = [];
-    const cfg = { name: 'test-consumer', stream: keys.stream('orders'), consumerId: 'c1', blockMs: 10, handler: async (m: StreamMessage) => void seen.push(m.eventId) };
+    const cfg = {
+      name: 'test-consumer',
+      stream: keys.stream('orders'),
+      consumerId: 'c1',
+      blockMs: 10,
+      handler: async (m: StreamMessage) => void seen.push(m.eventId),
+    };
     await ensureGroup(t.deps.redis, cfg.stream, cfg.name);
     await consumeOnce(t.deps.redis, cfg, t.deps.logger);
     expect(seen).toHaveLength(1);
+  });
+});
+
+describe('event ordering', () => {
+  it('regression: E005 timeline keeps insertion order when timestamps are identical', async () => {
+    const aggregateId = uuidv7();
+    const types = [
+      'order.placed',
+      'order.accepted',
+      'order.food_ready',
+      'order.prep_time_changed',
+      'order.cancelled',
+    ] as const;
+    for (const type of types) {
+      await insertEvent(t.deps.db, { aggregateType: 'order', aggregateId, type, at: t.clock.now() }); // same timestamp
+    }
+    const { eventsFor } = await import('../../src/events/outbox.ts');
+    expect((await eventsFor(t.deps.db, aggregateId)).map((e) => e.type)).toEqual([...types]);
+    await relayOnce(t.deps);
+    const published = await t.deps.redis.xrange(keys.stream('orders'), '-', '+');
+    expect(published.map(([, f]) => f[f.indexOf('type') + 1])).toEqual([...types]);
   });
 });
 
@@ -61,7 +94,11 @@ describe('stream consumer', () => {
     await t.deps.redis.xadd(stream, '*', 'id', 'evt-bad', 'type', 'x');
     let calls = 0;
     const cfg = {
-      name: 'failing', stream, consumerId: 'c1', blockMs: 10, maxAttempts: 5,
+      name: 'failing',
+      stream,
+      consumerId: 'c1',
+      blockMs: 10,
+      maxAttempts: 5,
       handler: async () => {
         calls++;
         throw new Error('nope');

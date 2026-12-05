@@ -15,7 +15,11 @@ afterAll(() => t.close());
 
 const api = (p: string) => `/api/v1${p}`;
 const place = (u: TestUser, body: unknown, key = uuidv7()) =>
-  request(t.app).post(api('/orders')).set('authorization', `Bearer ${u.token}`).set('idempotency-key', key).send(body as object);
+  request(t.app)
+    .post(api('/orders'))
+    .set('authorization', `Bearer ${u.token}`)
+    .set('idempotency-key', key)
+    .send(body as object);
 
 async function placed(): Promise<{ r: TestRestaurant; c: TestUser; orderId: string }> {
   const r = await makeRestaurant(t);
@@ -29,7 +33,15 @@ describe('order placement (T09)', () => {
   it('invariant: INV-8 totals are computed server-side; client-sent prices are rejected', async () => {
     const r = await makeRestaurant(t, { prices: [24900, 5000] });
     const c = await makeUser(t, 'customer');
-    const ok = await place(c, orderBody(r, { items: [{ menuItemId: r.itemIds[0], quantity: 2 }, { menuItemId: r.itemIds[1], quantity: 1 }] }));
+    const ok = await place(
+      c,
+      orderBody(r, {
+        items: [
+          { menuItemId: r.itemIds[0], quantity: 2 },
+          { menuItemId: r.itemIds[1], quantity: 1 },
+        ],
+      }),
+    );
     expect(ok.status).toBe(201);
     expect(ok.body.itemsTotalPaise).toBe(54800);
     expect(ok.body.status).toBe('PLACED');
@@ -89,12 +101,18 @@ describe('order placement (T09)', () => {
     const c = await makeUser(t, 'customer');
     // Break the insert of order_items by deleting the menu item between validation and insert is racy;
     // instead make the outbox insert fail via a CHECK constraint on aggregate_type using a temporary trigger.
-    await t.ownerPool.query(`CREATE OR REPLACE FUNCTION fail_events() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$ LANGUAGE plpgsql`);
-    await t.ownerPool.query(`CREATE TRIGGER fail_events BEFORE INSERT ON order_events FOR EACH ROW EXECUTE FUNCTION fail_events()`);
+    await t.ownerPool.query(
+      `CREATE OR REPLACE FUNCTION fail_events() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$ LANGUAGE plpgsql`,
+    );
+    await t.ownerPool.query(
+      `CREATE TRIGGER fail_events BEFORE INSERT ON order_events FOR EACH ROW EXECUTE FUNCTION fail_events()`,
+    );
     try {
       const res = await place(c, orderBody(r));
       expect(res.status).toBe(500);
-      const { rows } = await t.deps.db.query(`SELECT (SELECT count(*) FROM orders)::int AS o, (SELECT count(*) FROM order_items)::int AS i`);
+      const { rows } = await t.deps.db.query(
+        `SELECT (SELECT count(*) FROM orders)::int AS o, (SELECT count(*) FROM order_items)::int AS i`,
+      );
       expect(rows[0]).toEqual({ o: 0, i: 0 });
     } finally {
       await t.ownerPool.query(`DROP TRIGGER fail_events ON order_events`);
@@ -103,12 +121,20 @@ describe('order placement (T09)', () => {
 
   it('restaurant view hides exact drop; other customer gets 404', async () => {
     const { r, orderId } = await placed();
-    const asRestaurant = await request(t.app).get(api(`/orders/${orderId}`)).set('authorization', `Bearer ${r.owner.token}`);
+    const asRestaurant = await request(t.app)
+      .get(api(`/orders/${orderId}`))
+      .set('authorization', `Bearer ${r.owner.token}`);
     expect(asRestaurant.status).toBe(200);
     expect(asRestaurant.body.drop).toBeUndefined();
     expect(asRestaurant.body.dropAddress).toBeUndefined();
     const stranger = await makeUser(t, 'customer');
-    expect((await request(t.app).get(api(`/orders/${orderId}`)).set('authorization', `Bearer ${stranger.token}`)).status).toBe(404);
+    expect(
+      (
+        await request(t.app)
+          .get(api(`/orders/${orderId}`))
+          .set('authorization', `Bearer ${stranger.token}`)
+      ).status,
+    ).toBe(404);
   });
 
   it('RESTAURANT_CLOSED, ITEM_UNAVAILABLE, OUT_OF_SERVICE_AREA', async () => {
@@ -157,7 +183,10 @@ describe('restaurant lifecycle (T10)', () => {
     await act(r2.owner, 'post', `/orders/${o2}/reject`, { reason: 'TOO_BUSY' });
     const res = await act(r2.owner, 'post', `/orders/${o2}/accept`, { prepSec: 900 });
     expect(res.status).toBe(409);
-    expect(res.body.error).toMatchObject({ code: 'INVALID_TRANSITION', details: { from: 'REJECTED', action: 'accept' } });
+    expect(res.body.error).toMatchObject({
+      code: 'INVALID_TRANSITION',
+      details: { from: 'REJECTED', action: 'accept' },
+    });
   });
 
   it('concurrent accept and cancel → exactly one wins, version increments once', async () => {
@@ -179,7 +208,13 @@ describe('restaurant lifecycle (T10)', () => {
     await act(r.owner, 'post', `/orders/${orderId}/ready`);
     await act(r.owner, 'post', `/orders/${orderId}/cancel`, { reason: 'kitchen fire' });
     const types = (await eventsFor(t.deps.db, orderId)).map((e) => e.type);
-    expect(types).toEqual(['order.placed', 'order.accepted', 'order.prep_time_changed', 'order.food_ready', 'order.cancelled']);
+    expect(types).toEqual([
+      'order.placed',
+      'order.accepted',
+      'order.prep_time_changed',
+      'order.food_ready',
+      'order.cancelled',
+    ]);
     expect(t.scheduler.cancelled).toEqual([orderId]);
   });
 

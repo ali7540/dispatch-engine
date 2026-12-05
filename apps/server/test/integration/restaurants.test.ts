@@ -21,7 +21,9 @@ describe('restaurants', () => {
     await makeRestaurant(t, { zoneId, location: north(MG_ROAD, 1000), isOpen: false, name: 'Closed' });
     await makeRestaurant(t, { zoneId, location: north(MG_ROAD, 9000), name: 'Far' });
     const c = await makeUser(t, 'customer');
-    const res = await request(t.app).get(api(`/restaurants?lat=${MG_ROAD.lat}&lng=${MG_ROAD.lng}`)).set('authorization', `Bearer ${c.token}`);
+    const res = await request(t.app)
+      .get(api(`/restaurants?lat=${MG_ROAD.lat}&lng=${MG_ROAD.lng}`))
+      .set('authorization', `Bearer ${c.token}`);
     expect(res.status).toBe(200);
     expect(res.body.items.map((r: { id: string }) => r.id)).toEqual([near.id, mid.id]);
     expect(res.body.items[0].distanceM).toBeGreaterThanOrEqual(495);
@@ -32,7 +34,9 @@ describe('restaurants', () => {
     const zoneId = await makeZone(t.deps.db);
     for (let i = 1; i <= 3; i++) await makeRestaurant(t, { zoneId, location: north(MG_ROAD, i * 100) });
     const c = await makeUser(t, 'customer');
-    const page1 = await request(t.app).get(api(`/restaurants?lat=${MG_ROAD.lat}&lng=${MG_ROAD.lng}&limit=2`)).set('authorization', `Bearer ${c.token}`);
+    const page1 = await request(t.app)
+      .get(api(`/restaurants?lat=${MG_ROAD.lat}&lng=${MG_ROAD.lng}&limit=2`))
+      .set('authorization', `Bearer ${c.token}`);
     expect(page1.body.items).toHaveLength(2);
     const page2 = await request(t.app)
       .get(api(`/restaurants?lat=${MG_ROAD.lat}&lng=${MG_ROAD.lng}&limit=2&cursor=${page1.body.nextCursor}`))
@@ -44,7 +48,9 @@ describe('restaurants', () => {
   it('detail includes the menu', async () => {
     const r = await makeRestaurant(t, { prices: [10000, 20000, 30000] });
     const c = await makeUser(t, 'customer');
-    const res = await request(t.app).get(api(`/restaurants/${r.id}`)).set('authorization', `Bearer ${c.token}`);
+    const res = await request(t.app)
+      .get(api(`/restaurants/${r.id}`))
+      .set('authorization', `Bearer ${c.token}`);
     expect(res.status).toBe(200);
     expect(res.body.menu).toHaveLength(3);
   });
@@ -52,10 +58,16 @@ describe('restaurants', () => {
   it('owner updates own restaurant and menu item', async () => {
     const r = await makeRestaurant(t);
     const auth = `Bearer ${r.owner.token}`;
-    const upd = await request(t.app).patch(api('/restaurant/me')).set('authorization', auth).send({ isOpen: false, defaultPrepSec: 1200 });
+    const upd = await request(t.app)
+      .patch(api('/restaurant/me'))
+      .set('authorization', auth)
+      .send({ isOpen: false, defaultPrepSec: 1200 });
     expect(upd.status).toBe(200);
     expect(upd.body).toMatchObject({ isOpen: false, defaultPrepSec: 1200 });
-    const item = await request(t.app).patch(api(`/restaurant/me/menu-items/${r.itemIds[0]}`)).set('authorization', auth).send({ isAvailable: false });
+    const item = await request(t.app)
+      .patch(api(`/restaurant/me/menu-items/${r.itemIds[0]}`))
+      .set('authorization', auth)
+      .send({ isAvailable: false });
     expect(item.body.isAvailable).toBe(false);
   });
 
@@ -72,7 +84,17 @@ describe('restaurants', () => {
   it('validation: prepSec and pricePaise ranges', async () => {
     const r = await makeRestaurant(t);
     const auth = `Bearer ${r.owner.token}`;
-    expect((await request(t.app).patch(api('/restaurant/me')).set('authorization', auth).send({ defaultPrepSec: 60 })).status).toBe(400);
-    expect((await request(t.app).patch(api(`/restaurant/me/menu-items/${r.itemIds[0]}`)).set('authorization', auth).send({ pricePaise: 50 })).status).toBe(400);
+    expect(
+      (await request(t.app).patch(api('/restaurant/me')).set('authorization', auth).send({ defaultPrepSec: 60 }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await request(t.app)
+          .patch(api(`/restaurant/me/menu-items/${r.itemIds[0]}`))
+          .set('authorization', auth)
+          .send({ pricePaise: 50 })
+      ).status,
+    ).toBe(400);
   });
 });

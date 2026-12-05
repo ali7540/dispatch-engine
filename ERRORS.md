@@ -18,6 +18,26 @@ Every bug found or fixed goes here (use `/fix-bug`). Newest at the top. An empty
 
 ## Entries
 
+### E005: Order timeline returned events in random order when timestamps were equal
+- Date: 2026-12-05 · Task: T10/T11 · Area: orders, infra
+- Symptom: `orders.test.ts > invariant: INV-4 every transition writes exactly one event row` failed on the first real run: right events, shuffled order.
+- Exact error: `expected [ 'order.accepted', …(4) ] to deeply equal [ 'order.placed', …(4) ]`
+- Hypotheses: 1) events share `created_at` (frozen test clock) and the uuidv7 tie-breaker's random bits decide order (confirmed: all 5 rows had the same timestamp) 2) events missing/duplicated (refuted: same set).
+- Root cause: ordering by (created_at, id) is not a total insertion order; also possible in production when api and worker write in the same millisecond.
+- Fix: migration 0003 adds `order_events.seq` (identity); `eventsFor` and the outbox relay order by `seq`.
+- Regression test: `outbox.test.ts > regression: E005 timeline keeps insertion order when timestamps are identical` (timeline and published stream order).
+- Lesson: never rely on timestamps (or v7 ids from several processes) for a total order; use a DB sequence.
+
+### E004: pino `base: undefined` rejected under exactOptionalPropertyTypes; computed member access split by Prettier
+- Date: 2026-12-05 · Task: T02/T06 · Area: infra, tests
+- Symptom: first real `make check` on the human's Mac: `tsc` TS2769 in config/logger.ts; ESLint `no-unexpected-multiline` in auth.test.ts after `prettier --write`.
+- Exact error: `Types of property 'base' are incompatible. Type 'undefined' is not assignable to type '{ [key: string]: any; } | null'` · `142:11 Unexpected newline between object and [ of property access`.
+- Hypotheses: 1) strict optional props forbid explicit undefined (confirmed) 2) Prettier moved `[route.method](...)` to its own line (confirmed).
+- Root cause: code written without running the type checker/formatter (no package access in the build session).
+- Fix: `base: null` (pino's documented way to drop pid/hostname); RBAC test picks `agent.get`/`agent.post` explicitly instead of computed access.
+- Regression test: `make lint` + `make typecheck` in CI.
+- Lesson: run prettier → eslint → tsc before every commit; avoid computed method calls on chained builders.
+
 ### E003: Refresh token rotation recorded the wrong successor id
 - Date: 2026-11-30 · Task: T06 · Area: auth
 - Symptom: found in self-review. `consumeRefreshToken` set `replaced_by = newId`, but the new session row was created with a different freshly generated id, which broke the rotation chain.

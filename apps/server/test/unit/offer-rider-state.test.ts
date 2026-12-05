@@ -71,7 +71,10 @@ describe('invariant: INV-2 rider state machine', () => {
     expect(confirmed.ok && confirmed.value).toEqual({ status: 'BUSY', activeOrders: 1, hasPendingOffer: false });
     const releasedIdle = transitionRider(rider({ status: 'RESERVED', hasPendingOffer: true }), 'release');
     expect(releasedIdle.ok && releasedIdle.value.status).toBe('IDLE');
-    const releasedBusy = transitionRider(rider({ status: 'RESERVED', activeOrders: 1, hasPendingOffer: true }), 'release');
+    const releasedBusy = transitionRider(
+      rider({ status: 'RESERVED', activeOrders: 1, hasPendingOffer: true }),
+      'release',
+    );
     expect(releasedBusy.ok && releasedBusy.value.status).toBe('BUSY');
   });
 

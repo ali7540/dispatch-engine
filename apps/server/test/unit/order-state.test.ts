@@ -81,7 +81,12 @@ describe('order state machine', () => {
 
   it('accept schedules dispatch and emits order.accepted', () => {
     const r = transitionOrder({ status: 'PLACED', foodReadyAt: null }, 'accept', { actor: 'restaurant' });
-    expect(r.ok && r.value).toEqual({ from: 'PLACED', to: 'ACCEPTED', event: 'order.accepted', effects: ['SCHEDULE_DISPATCH'] });
+    expect(r.ok && r.value).toEqual({
+      from: 'PLACED',
+      to: 'ACCEPTED',
+      event: 'order.accepted',
+      effects: ['SCHEDULE_DISPATCH'],
+    });
   });
 });
 

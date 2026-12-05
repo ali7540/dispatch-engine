@@ -11,11 +11,12 @@ export interface RiderRow {
 }
 
 export async function findRider(db: Queryable, id: string): Promise<RiderRow | null> {
-  const r = await one<{ id: string; account_status: RiderAccountStatus; live_status: RiderLiveStatus; max_batch: number }>(
-    db,
-    `SELECT id, account_status, live_status, max_batch FROM riders WHERE id = $1`,
-    [id],
-  );
+  const r = await one<{
+    id: string;
+    account_status: RiderAccountStatus;
+    live_status: RiderLiveStatus;
+    max_batch: number;
+  }>(db, `SELECT id, account_status, live_status, max_batch FROM riders WHERE id = $1`, [id]);
   return r && { id: r.id, accountStatus: r.account_status, liveStatus: r.live_status, maxBatch: r.max_batch };
 }
 
@@ -29,7 +30,11 @@ export async function openShift(db: Queryable, riderId: string): Promise<{ id: s
 }
 
 export async function insertShift(tx: Queryable, s: { id: string; riderId: string; startedAt: Date }): Promise<void> {
-  await tx.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, $3)`, [s.id, s.riderId, s.startedAt]);
+  await tx.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, $3)`, [
+    s.id,
+    s.riderId,
+    s.startedAt,
+  ]);
 }
 
 export async function closeShift(tx: Queryable, shiftId: string, endedAt: Date): Promise<void> {

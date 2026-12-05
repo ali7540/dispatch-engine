@@ -13,7 +13,12 @@ export interface AccessClaims {
 
 const key = (secret: string) => new TextEncoder().encode(secret);
 
-export async function issueAccessToken(claims: AccessClaims, secret: string, now: Date, ttlSec: number): Promise<string> {
+export async function issueAccessToken(
+  claims: AccessClaims,
+  secret: string,
+  now: Date,
+  ttlSec: number,
+): Promise<string> {
   const iat = Math.floor(now.getTime() / 1000);
   return new SignJWT({ role: claims.role, sid: claims.sid })
     .setProtectedHeader({ alg: 'HS256' })

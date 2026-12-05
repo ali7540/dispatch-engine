@@ -40,7 +40,10 @@ export function authRoutes(deps: AppDeps): Router {
 
   r.post('/auth/refresh', async (req, res) => {
     try {
-      const s = await auth.refresh(req.cookies?.[REFRESH_COOKIE] as string | undefined, req.header('user-agent') ?? null);
+      const s = await auth.refresh(
+        req.cookies?.[REFRESH_COOKIE] as string | undefined,
+        req.header('user-agent') ?? null,
+      );
       setRefreshCookie(res, s).json({ accessToken: s.accessToken });
     } catch (err) {
       clearRefreshCookie(res);

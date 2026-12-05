@@ -20,9 +20,26 @@ export const TEST_NOW = '2026-12-01T12:00:00.000Z';
 
 /** Every table that tests may write to, truncated between tests (children first not needed with CASCADE). */
 export const ALL_TABLES = [
-  'users', 'refresh_tokens', 'zones', 'restaurants', 'menu_items', 'riders', 'rider_shifts', 'orders', 'order_items',
-  'dispatch_config', 'dispatch_decisions', 'offers', 'order_events', 'rider_location_history', 'idempotency_keys',
-  'audit_log', 'alerts', 'demand_forecasts', 'eta_predictions', 'sim_runs',
+  'users',
+  'refresh_tokens',
+  'zones',
+  'restaurants',
+  'menu_items',
+  'riders',
+  'rider_shifts',
+  'orders',
+  'order_items',
+  'dispatch_config',
+  'dispatch_decisions',
+  'offers',
+  'order_events',
+  'rider_location_history',
+  'idempotency_keys',
+  'audit_log',
+  'alerts',
+  'demand_forecasts',
+  'eta_predictions',
+  'sim_runs',
 ];
 
 export interface TestContext {

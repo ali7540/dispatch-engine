@@ -1,17 +1,15 @@
 // T08/T10: pricing (INV-8), geo helpers and dispatch timing with hand-computed fixtures.
 import { describe, expect, it } from 'vitest';
 import { DETOUR_FACTOR, haversineM, inBBox, withinRadius } from '../../src/domain/geo.ts';
-import {
-  DELIVERY_CAP_PAISE,
-  deliveryFeePaise,
-  itemsTotalPaise,
-  riderPayoutPaise,
-} from '../../src/domain/pricing.ts';
+import { DELIVERY_CAP_PAISE, deliveryFeePaise, itemsTotalPaise, riderPayoutPaise } from '../../src/domain/pricing.ts';
 import { computeDispatchAt, computePromisedAt, readyAtEstimate } from '../../src/domain/dispatch-timing.ts';
 
 const R = 6_371_000;
 /** A point `metres` due north of `p` (exact on a sphere: distance = R × Δlat in radians). */
-const north = (p: { lat: number; lng: number }, metres: number) => ({ lat: p.lat + (metres / R) * (180 / Math.PI), lng: p.lng });
+const north = (p: { lat: number; lng: number }, metres: number) => ({
+  lat: p.lat + (metres / R) * (180 / Math.PI),
+  lng: p.lng,
+});
 const MG_ROAD = { lat: 12.9756, lng: 77.6066 };
 
 describe('geo', () => {
@@ -30,7 +28,12 @@ describe('geo', () => {
 
 describe('invariant: INV-8 pricing is integer paise computed on the server', () => {
   it('items total', () => {
-    expect(itemsTotalPaise([{ unitPricePaise: 24900, quantity: 2 }, { unitPricePaise: 5000, quantity: 1 }])).toBe(54800);
+    expect(
+      itemsTotalPaise([
+        { unitPricePaise: 24900, quantity: 2 },
+        { unitPricePaise: 5000, quantity: 1 },
+      ]),
+    ).toBe(54800);
   });
   it('delivery fee: base within 2 road-km', () => {
     expect(deliveryFeePaise(MG_ROAD, north(MG_ROAD, 1000))).toBe(2500); // 1.35 road-km

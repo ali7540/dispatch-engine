@@ -31,10 +31,17 @@ describe('settings', () => {
   });
 
   it('production requires metrics token, secure cookies and no simulator', () => {
-    const prod = { ...base, NODE_ENV: 'production', DATABASE_URL: 'postgres://u:p@db/dispatch', REDIS_URL: 'redis://r:6379/0' };
+    const prod = {
+      ...base,
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://u:p@db/dispatch',
+      REDIS_URL: 'redis://r:6379/0',
+    };
     expect(() => loadSettings(prod)).toThrow('METRICS_TOKEN');
     expect(() => loadSettings({ ...prod, METRICS_TOKEN: 'abcdefgh' })).toThrow('COOKIE_SECURE');
-    expect(() => loadSettings({ ...prod, METRICS_TOKEN: 'abcdefgh', COOKIE_SECURE: 'true', SIM_ENABLED: 'true' })).toThrow('SIM_ENABLED');
+    expect(() =>
+      loadSettings({ ...prod, METRICS_TOKEN: 'abcdefgh', COOKIE_SECURE: 'true', SIM_ENABLED: 'true' }),
+    ).toThrow('SIM_ENABLED');
   });
 
   it('redacted() hides secrets and DB passwords', () => {

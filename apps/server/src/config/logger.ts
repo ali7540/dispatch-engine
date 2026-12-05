@@ -6,7 +6,7 @@ export type { Logger };
 export function createLogger(level: string, pretty = false): Logger {
   return pino({
     level,
-    base: undefined, // no pid/hostname noise
+    base: null, // no pid/hostname noise
     redact: {
       // Never log secrets or personal data (security.md).
       paths: [

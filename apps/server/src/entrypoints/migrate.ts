@@ -7,7 +7,9 @@ const settings = loadSettings();
 const pool = createPool(settings.databaseUrlMigrate, 2);
 try {
   const r = await runMigrations(pool);
-  console.log(`migrations applied: ${r.applied.length ? r.applied.join(', ') : 'none'} (already applied: ${r.skipped.length})`);
+  console.log(
+    `migrations applied: ${r.applied.length ? r.applied.join(', ') : 'none'} (already applied: ${r.skipped.length})`,
+  );
 } catch (err) {
   console.error((err as Error).message);
   process.exitCode = 1;

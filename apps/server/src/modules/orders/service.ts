@@ -9,7 +9,14 @@ import type { AppDeps } from '../../deps.ts';
 import { withTx } from '../../db/pool.ts';
 import { computeDispatchAt, computePromisedAt, readyAtEstimate } from '../../domain/dispatch-timing.ts';
 import { inBBox } from '../../domain/geo.ts';
-import { canChangePrepTime, canMarkReady, transitionOrder, type Actor, type OrderAction, type TransitionError } from '../../domain/order-state.ts';
+import {
+  canChangePrepTime,
+  canMarkReady,
+  transitionOrder,
+  type Actor,
+  type OrderAction,
+  type TransitionError,
+} from '../../domain/order-state.ts';
 import { deliveryFeePaise, itemsTotalPaise, riderPayoutPaise, roadKm } from '../../domain/pricing.ts';
 import { insertEvent } from '../../events/outbox.ts';
 import { AppError, notFound } from '../../lib/errors.ts';
@@ -19,7 +26,9 @@ import * as restaurants from '../restaurants/repo.ts';
 import type { AuthUser } from '../auth/middleware.ts';
 import * as repo from './repo.ts';
 
-export const invalidTransition = (e: TransitionError | { from: OrderStatus; action: string; reason: string; message: string }) =>
+export const invalidTransition = (
+  e: TransitionError | { from: OrderStatus; action: string; reason: string; message: string },
+) =>
   new AppError('INVALID_TRANSITION', e.message, {
     from: e.from,
     action: e.action,
@@ -62,7 +71,12 @@ export function createOrderService(deps: AppDeps) {
     order: repo.OrderRow,
     action: OrderAction,
     actor: Actor,
-    opts: { userId: string | null; requestId: string | null; patch?: repo.OrderPatch; payload?: Record<string, unknown> },
+    opts: {
+      userId: string | null;
+      requestId: string | null;
+      patch?: repo.OrderPatch;
+      payload?: Record<string, unknown>;
+    },
   ): Promise<repo.OrderRow> {
     const t = transitionOrder({ status: order.status, foodReadyAt: order.foodReadyAt }, action, { actor });
     if (!t.ok) throw invalidTransition(t.error);
@@ -84,7 +98,11 @@ export function createOrderService(deps: AppDeps) {
     // Side effects after commit (DispatchScheduler is idempotent by order version).
     for (const effect of t.value.effects) {
       if (effect === 'SCHEDULE_DISPATCH' && updated.dispatchAt) {
-        await dispatchScheduler.schedule({ orderId: updated.id, version: updated.version, dispatchAt: updated.dispatchAt });
+        await dispatchScheduler.schedule({
+          orderId: updated.id,
+          version: updated.version,
+          dispatchAt: updated.dispatchAt,
+        });
       }
       if (effect === 'CANCEL_DISPATCH') await dispatchScheduler.cancel(updated.id);
       // RELEASE_RIDER / START_DISPATCH are handled by the dispatch module (Phase 2).
@@ -110,15 +128,23 @@ export function createOrderService(deps: AppDeps) {
       for (const i of input.items) qty.set(i.menuItemId, (qty.get(i.menuItemId) ?? 0) + i.quantity);
       const menu = await restaurants.findMenuItems(db, restaurant.id, [...qty.keys()]);
       const unavailable = [...qty.keys()].filter((id) => !menu.find((m) => m.id === id && m.isAvailable));
-      if (unavailable.length) throw new AppError('ITEM_UNAVAILABLE', 'Some items are unavailable', { itemIds: unavailable });
+      if (unavailable.length)
+        throw new AppError('ITEM_UNAVAILABLE', 'Some items are unavailable', { itemIds: unavailable });
       if ([...qty.values()].some((q) => q > 20)) throw new AppError('VALIDATION_ERROR', 'Max 20 of one item');
 
-      if (!inBBox(input.drop, settings.cityBbox)) throw new AppError('OUT_OF_SERVICE_AREA', 'Drop location is outside the service area');
+      if (!inBBox(input.drop, settings.cityBbox))
+        throw new AppError('OUT_OF_SERVICE_AREA', 'Drop location is outside the service area');
       const dropZoneId = await restaurants.zoneAt(db, input.drop);
       if (!dropZoneId) throw new AppError('OUT_OF_SERVICE_AREA', 'Drop location is outside the service area');
 
       const now = clock.now();
-      const items = menu.map((m) => ({ id: uuidv7(now.getTime()), menuItemId: m.id, name: m.name, unitPricePaise: m.pricePaise, quantity: qty.get(m.id)! }));
+      const items = menu.map((m) => ({
+        id: uuidv7(now.getTime()),
+        menuItemId: m.id,
+        name: m.name,
+        unitPricePaise: m.pricePaise,
+        quantity: qty.get(m.id)!,
+      }));
       const id = uuidv7(now.getTime());
       await withTx(db, async (tx) => {
         await repo.insertOrder(tx, {
@@ -151,7 +177,10 @@ export function createOrderService(deps: AppDeps) {
       return (await repo.findOrder(db, id))!;
     },
 
-    async listMine(user: AuthUser, q: { limit: number; cursor?: string | undefined; status?: OrderStatus | undefined }) {
+    async listMine(
+      user: AuthUser,
+      q: { limit: number; cursor?: string | undefined; status?: OrderStatus | undefined },
+    ) {
       const before = decodeCursor<{ placedAt: string; id: string }>(q.cursor) ?? undefined;
       let rows: repo.OrderRow[];
       if (user.role === 'restaurant') {
@@ -165,7 +194,8 @@ export function createOrderService(deps: AppDeps) {
       const last = page.at(-1);
       return {
         items: page,
-        nextCursor: rows.length > q.limit && last ? encodeCursor({ placedAt: last.placedAt.toISOString(), id: last.id }) : null,
+        nextCursor:
+          rows.length > q.limit && last ? encodeCursor({ placedAt: last.placedAt.toISOString(), id: last.id }) : null,
       };
     },
 
@@ -213,21 +243,48 @@ export function createOrderService(deps: AppDeps) {
       const order = await load(id, user);
       if (user.role !== 'restaurant') throw new AppError('FORBIDDEN', 'Only the restaurant can change prep time');
       const ok = canChangePrepTime(order);
-      if (!ok.ok) throw invalidTransition({ from: order.status, action: 'changePrepTime', reason: 'NOT_ALLOWED_FROM_STATE', message: ok.error });
+      if (!ok.ok)
+        throw invalidTransition({
+          from: order.status,
+          action: 'changePrepTime',
+          reason: 'NOT_ALLOWED_FROM_STATE',
+          message: ok.error,
+        });
       const now = clock.now();
       const readyAt = readyAtEstimate(order.acceptedAt!, prepSec);
-      const patch: repo.OrderPatch = { prepSec, readyAtEstimate: readyAt, promisedAt: computePromisedAt(readyAt, order.pickup, order.drop) };
+      const patch: repo.OrderPatch = {
+        prepSec,
+        readyAtEstimate: readyAt,
+        promisedAt: computePromisedAt(readyAt, order.pickup, order.drop),
+      };
       if (order.status === 'ACCEPTED') {
-        patch.dispatchAt = computeDispatchAt({ now, acceptedAt: order.acceptedAt!, prepSec, strategy: await repo.currentStrategy(db) });
+        patch.dispatchAt = computeDispatchAt({
+          now,
+          acceptedAt: order.acceptedAt!,
+          prepSec,
+          strategy: await repo.currentStrategy(db),
+        });
       }
       await withTx(db, async (tx) => {
         const v = await repo.updateOrderIf(tx, order.id, order, { status: order.status, at: now }, patch);
         if (v === null) throw concurrentChange('changePrepTime');
-        await insertEvent(tx, { aggregateType: 'order', aggregateId: order.id, type: 'order.prep_time_changed', payload: { prepSec, version: v }, actorUserId: user.id, requestId, at: now });
+        await insertEvent(tx, {
+          aggregateType: 'order',
+          aggregateId: order.id,
+          type: 'order.prep_time_changed',
+          payload: { prepSec, version: v },
+          actorUserId: user.id,
+          requestId,
+          at: now,
+        });
       });
       const updated = (await repo.findOrder(db, order.id))!;
       if (updated.status === 'ACCEPTED' && updated.dispatchAt) {
-        await dispatchScheduler.schedule({ orderId: updated.id, version: updated.version, dispatchAt: updated.dispatchAt });
+        await dispatchScheduler.schedule({
+          orderId: updated.id,
+          version: updated.version,
+          dispatchAt: updated.dispatchAt,
+        });
       }
       return updated;
     },
@@ -236,12 +293,32 @@ export function createOrderService(deps: AppDeps) {
       const order = await load(id, user);
       if (user.role !== 'restaurant') throw new AppError('FORBIDDEN', 'Only the restaurant can mark food ready');
       const ok = canMarkReady(order);
-      if (!ok.ok) throw invalidTransition({ from: order.status, action: 'markReady', reason: 'NOT_ALLOWED_FROM_STATE', message: ok.error });
+      if (!ok.ok)
+        throw invalidTransition({
+          from: order.status,
+          action: 'markReady',
+          reason: 'NOT_ALLOWED_FROM_STATE',
+          message: ok.error,
+        });
       const now = clock.now();
       await withTx(db, async (tx) => {
-        const v = await repo.updateOrderIf(tx, order.id, order, { status: order.status, at: now }, { foodReadyAt: now });
+        const v = await repo.updateOrderIf(
+          tx,
+          order.id,
+          order,
+          { status: order.status, at: now },
+          { foodReadyAt: now },
+        );
         if (v === null) throw concurrentChange('markReady');
-        await insertEvent(tx, { aggregateType: 'order', aggregateId: order.id, type: 'order.food_ready', payload: { version: v }, actorUserId: user.id, requestId, at: now });
+        await insertEvent(tx, {
+          aggregateType: 'order',
+          aggregateId: order.id,
+          type: 'order.food_ready',
+          payload: { version: v },
+          actorUserId: user.id,
+          requestId,
+          at: now,
+        });
       });
       return (await repo.findOrder(db, order.id))!;
     },

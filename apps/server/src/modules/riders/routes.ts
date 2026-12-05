@@ -26,10 +26,15 @@ export function riderRoutes(deps: AppDeps): Router {
     res.status(204).end();
   });
 
-  r.post('/rider/locations/batch', ...riderOnly, rateLimit(deps, LIMITS.locationBatchPerRider, riderId), async (req, res) => {
-    const { pings } = parseBody(LocationBatchRequest, req);
-    res.json(await svc.pingBatch(riderId(req), pings));
-  });
+  r.post(
+    '/rider/locations/batch',
+    ...riderOnly,
+    rateLimit(deps, LIMITS.locationBatchPerRider, riderId),
+    async (req, res) => {
+      const { pings } = parseBody(LocationBatchRequest, req);
+      res.json(await svc.pingBatch(riderId(req), pings));
+    },
+  );
 
   return r;
 }

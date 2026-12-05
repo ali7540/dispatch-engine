@@ -15,7 +15,10 @@ const passwordHash = () => (cachedHash ??= hashPassword(PASSWORD));
 
 export const MG_ROAD: LatLng = { lat: 12.9756, lng: 77.6066 };
 /** A point `metres` north of `p`. */
-export const north = (p: LatLng, metres: number): LatLng => ({ lat: p.lat + (metres / 6_371_000) * (180 / Math.PI), lng: p.lng });
+export const north = (p: LatLng, metres: number): LatLng => ({
+  lat: p.lat + (metres / 6_371_000) * (180 / Math.PI),
+  lng: p.lng,
+});
 
 export interface TestUser {
   id: string;
@@ -59,7 +62,12 @@ export async function makeUser(t: TestContext, role: Role, email?: string): Prom
 }
 
 export function tokenFor(t: TestContext, u: { id: string; role: Role }, sid = uuidv7()): Promise<string> {
-  return issueAccessToken({ sub: u.id, role: u.role, sid }, t.deps.settings.jwtSecret, t.clock.now(), t.deps.settings.accessTokenTtlSec);
+  return issueAccessToken(
+    { sub: u.id, role: u.role, sid },
+    t.deps.settings.jwtSecret,
+    t.clock.now(),
+    t.deps.settings.accessTokenTtlSec,
+  );
 }
 
 export interface TestRestaurant {
@@ -87,7 +95,12 @@ export async function makeRestaurant(
   for (const [i, price] of (opts.prices ?? [24900, 5000]).entries()) {
     const itemId = uuidv7();
     itemIds.push(itemId);
-    await t.deps.db.query(`INSERT INTO menu_items (id, restaurant_id, name, price_paise) VALUES ($1, $2, $3, $4)`, [itemId, id, `Dish ${i + 1}`, price]);
+    await t.deps.db.query(`INSERT INTO menu_items (id, restaurant_id, name, price_paise) VALUES ($1, $2, $3, $4)`, [
+      itemId,
+      id,
+      `Dish ${i + 1}`,
+      price,
+    ]);
   }
   return { id, owner, zoneId, location, itemIds };
 }

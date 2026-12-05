@@ -21,13 +21,22 @@ export function createRiderService(deps: AppDeps) {
   }
 
   /** Validate a ping against the previous accepted one; store it if OK. Returns the rejection reason, if any. */
-  async function ingest(riderId: string, ping: LocationPing, state: live.RiderLive): Promise<LocationRejectReason | null> {
+  async function ingest(
+    riderId: string,
+    ping: LocationPing,
+    state: live.RiderLive,
+  ): Promise<LocationRejectReason | null> {
     const recordedAt = new Date(ping.recordedAt);
     const previous =
       state.lat !== null && state.lng !== null && state.lastPingAt !== null
         ? { lat: state.lat, lng: state.lng, recordedAt: new Date(state.lastPingAt) }
         : null;
-    const v = validatePing({ lat: ping.lat, lng: ping.lng, accuracyM: ping.accuracyM, recordedAt }, previous, clock.now(), settings.cityBbox);
+    const v = validatePing(
+      { lat: ping.lat, lng: ping.lng, accuracyM: ping.accuracyM, recordedAt },
+      previous,
+      clock.now(),
+      settings.cityBbox,
+    );
     if (!v.ok) {
       metrics.locationPings.inc({ outcome: 'rejected', reason: v.error });
       return v.error;
@@ -49,7 +58,8 @@ export function createRiderService(deps: AppDeps) {
 
   async function onShiftState(riderId: string): Promise<live.RiderLive> {
     const state = await live.getRiderLive(redis, riderId);
-    if (!state || state.status === 'OFFLINE') throw new AppError('RIDER_UNAVAILABLE', 'Start a shift before sharing location');
+    if (!state || state.status === 'OFFLINE')
+      throw new AppError('RIDER_UNAVAILABLE', 'Start a shift before sharing location');
     return state;
   }
 
@@ -58,7 +68,12 @@ export function createRiderService(deps: AppDeps) {
       const rider = await activeRider(riderId);
       const current = (await live.getRiderLive(redis, riderId)) ?? null;
       const t = transitionRider(
-        { status: current?.status ?? 'OFFLINE', activeOrders: current?.activeOrders ?? 0, maxBatch: rider.maxBatch, hasPendingOffer: !!current?.pendingOfferId },
+        {
+          status: current?.status ?? 'OFFLINE',
+          activeOrders: current?.activeOrders ?? 0,
+          maxBatch: rider.maxBatch,
+          hasPendingOffer: !!current?.pendingOfferId,
+        },
         'startShift',
       );
       if (!t.ok) throw new AppError('INVALID_TRANSITION', 'Shift already started', { reason: t.error });
@@ -67,7 +82,15 @@ export function createRiderService(deps: AppDeps) {
       await withTx(db, async (tx) => {
         await repo.insertShift(tx, { id: shiftId, riderId, startedAt: now }); // unique index: one open shift (T12 AC6)
         await repo.setLiveStatus(tx, riderId, 'IDLE');
-        await insertEvent(tx, { aggregateType: 'rider', aggregateId: riderId, type: 'rider.shift_started', payload: { shiftId }, actorUserId: riderId, requestId, at: now });
+        await insertEvent(tx, {
+          aggregateType: 'rider',
+          aggregateId: riderId,
+          type: 'rider.shift_started',
+          payload: { shiftId },
+          actorUserId: riderId,
+          requestId,
+          at: now,
+        });
       });
       await live.setOnShift(redis, riderId, shiftId, rider.maxBatch);
       return { shiftId, status: 'IDLE' as const };
@@ -78,11 +101,17 @@ export function createRiderService(deps: AppDeps) {
       const state = await live.getRiderLive(redis, riderId);
       const activeOrders = await repo.activeOrderCount(db, riderId); // Postgres is the truth for orders
       const t = transitionRider(
-        { status: state?.status ?? 'OFFLINE', activeOrders, maxBatch: rider.maxBatch, hasPendingOffer: !!state?.pendingOfferId },
+        {
+          status: state?.status ?? 'OFFLINE',
+          activeOrders,
+          maxBatch: rider.maxBatch,
+          hasPendingOffer: !!state?.pendingOfferId,
+        },
         'endShift',
       );
       if (!t.ok) {
-        const msg = t.error === 'HAS_ACTIVE_ORDERS' ? 'Finish your active deliveries before ending the shift' : 'No shift to end';
+        const msg =
+          t.error === 'HAS_ACTIVE_ORDERS' ? 'Finish your active deliveries before ending the shift' : 'No shift to end';
         throw new AppError('INVALID_TRANSITION', msg, { reason: t.error });
       }
       const shift = await repo.openShift(db, riderId);
@@ -90,7 +119,15 @@ export function createRiderService(deps: AppDeps) {
       await withTx(db, async (tx) => {
         if (shift) await repo.closeShift(tx, shift.id, now);
         await repo.setLiveStatus(tx, riderId, 'OFFLINE');
-        await insertEvent(tx, { aggregateType: 'rider', aggregateId: riderId, type: 'rider.shift_ended', payload: { shiftId: shift?.id ?? null }, actorUserId: riderId, requestId, at: now });
+        await insertEvent(tx, {
+          aggregateType: 'rider',
+          aggregateId: riderId,
+          type: 'rider.shift_ended',
+          payload: { shiftId: shift?.id ?? null },
+          actorUserId: riderId,
+          requestId,
+          at: now,
+        });
       });
       await live.setOffline(redis, riderId);
       return { shiftId: shift?.id ?? null, status: 'OFFLINE' as const };
@@ -105,7 +142,9 @@ export function createRiderService(deps: AppDeps) {
     /** Offline buffer upload: pings are validated in order; each accepted one becomes the new "previous". */
     async pingBatch(riderId: string, pings: LocationPing[]) {
       const state = await onShiftState(riderId);
-      const sorted = pings.map((p, index) => ({ p, index })).sort((a, b) => Date.parse(a.p.recordedAt) - Date.parse(b.p.recordedAt));
+      const sorted = pings
+        .map((p, index) => ({ p, index }))
+        .sort((a, b) => Date.parse(a.p.recordedAt) - Date.parse(b.p.recordedAt));
       const rejected: { index: number; reason: LocationRejectReason }[] = [];
       let accepted = 0;
       for (const { p, index } of sorted) {

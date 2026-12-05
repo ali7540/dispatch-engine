@@ -27,7 +27,7 @@ export async function relayOnce(deps: RelayDeps, batch = 500): Promise<number> {
     const { rows } = await client.query(
       `SELECT id, aggregate_type, aggregate_id, type, payload, actor_user_id, request_id, created_at
          FROM order_events WHERE published_at IS NULL
-        ORDER BY created_at, id LIMIT $1 FOR UPDATE SKIP LOCKED`,
+        ORDER BY seq LIMIT $1 FOR UPDATE SKIP LOCKED`,
       [batch],
     );
     if (rows.length === 0) {
@@ -43,12 +43,18 @@ export async function relayOnce(deps: RelayDeps, batch = 500): Promise<number> {
         '~',
         EVENT_STREAM_MAXLEN,
         '*',
-        'id', e.id,
-        'type', e.type,
-        'aggregateId', e.aggregateId,
-        'payload', JSON.stringify(e.payload),
-        'requestId', e.requestId ?? '',
-        'at', e.createdAt.toISOString(),
+        'id',
+        e.id,
+        'type',
+        e.type,
+        'aggregateId',
+        e.aggregateId,
+        'payload',
+        JSON.stringify(e.payload),
+        'requestId',
+        e.requestId ?? '',
+        'at',
+        e.createdAt.toISOString(),
       );
     }
     const results = await pipe.exec();

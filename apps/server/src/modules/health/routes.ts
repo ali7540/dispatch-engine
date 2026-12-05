@@ -30,7 +30,8 @@ export function healthRoutes(deps: AppDeps): Router {
   r.get('/metrics', async (req, res) => {
     if (deps.settings.isProduction) {
       const token = req.header('authorization')?.replace(/^Bearer /, '');
-      if (!token || token !== deps.settings.metricsToken) throw new AppError('UNAUTHENTICATED', 'Metrics token required');
+      if (!token || token !== deps.settings.metricsToken)
+        throw new AppError('UNAUTHENTICATED', 'Metrics token required');
     }
     res.setHeader('Content-Type', deps.metrics.registry.contentType);
     res.send(await deps.metrics.registry.metrics());

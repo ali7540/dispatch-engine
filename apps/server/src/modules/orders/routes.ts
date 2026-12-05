@@ -1,6 +1,14 @@
 // Order endpoints — docs/API.md §5 (rider task actions arrive in Phase 2).
 import { Router } from 'express';
-import { AcceptOrderRequest, CancelOrderRequest, CreateOrderRequest, IdParam, ListOrdersQuery, PrepTimeRequest, RejectOrderRequest } from '@de/shared';
+import {
+  AcceptOrderRequest,
+  CancelOrderRequest,
+  CreateOrderRequest,
+  IdParam,
+  ListOrdersQuery,
+  PrepTimeRequest,
+  RejectOrderRequest,
+} from '@de/shared';
 import type { AppDeps } from '../../deps.ts';
 import { parseBody, parseParams, parseQuery } from '../../lib/http.ts';
 import { withIdempotency } from '../../lib/idempotency.ts';
@@ -54,21 +62,38 @@ export function orderRoutes(deps: AppDeps): Router {
 
   r.post('/orders/:id/accept', auth, requireRole('restaurant'), async (req, res) => {
     const { prepSec } = parseBody(AcceptOrderRequest, req);
-    res.json(presentOrder(await svc.accept(currentUser(req), parseParams(IdParam, req).id, prepSec, req.requestId), 'restaurant'));
+    res.json(
+      presentOrder(
+        await svc.accept(currentUser(req), parseParams(IdParam, req).id, prepSec, req.requestId),
+        'restaurant',
+      ),
+    );
   });
 
   r.post('/orders/:id/reject', auth, requireRole('restaurant'), async (req, res) => {
     const { reason, note } = parseBody(RejectOrderRequest, req);
-    res.json(presentOrder(await svc.reject(currentUser(req), parseParams(IdParam, req).id, reason, note, req.requestId), 'restaurant'));
+    res.json(
+      presentOrder(
+        await svc.reject(currentUser(req), parseParams(IdParam, req).id, reason, note, req.requestId),
+        'restaurant',
+      ),
+    );
   });
 
   r.patch('/orders/:id/prep-time', auth, requireRole('restaurant'), async (req, res) => {
     const { prepSec } = parseBody(PrepTimeRequest, req);
-    res.json(presentOrder(await svc.changePrepTime(currentUser(req), parseParams(IdParam, req).id, prepSec, req.requestId), 'restaurant'));
+    res.json(
+      presentOrder(
+        await svc.changePrepTime(currentUser(req), parseParams(IdParam, req).id, prepSec, req.requestId),
+        'restaurant',
+      ),
+    );
   });
 
   r.post('/orders/:id/ready', auth, requireRole('restaurant'), async (req, res) => {
-    res.json(presentOrder(await svc.markReady(currentUser(req), parseParams(IdParam, req).id, req.requestId), 'restaurant'));
+    res.json(
+      presentOrder(await svc.markReady(currentUser(req), parseParams(IdParam, req).id, req.requestId), 'restaurant'),
+    );
   });
 
   return r;

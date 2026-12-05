@@ -15,7 +15,15 @@ export interface UserRow {
 const USER_COLUMNS = `u.id, u.email::text AS email, u.password_hash, u.role, u.name, u.disabled_at,
   (SELECT r.id FROM restaurants r WHERE r.owner_user_id = u.id) AS restaurant_id`;
 
-type RawUser = { id: string; email: string; password_hash: string; role: Role; name: string; disabled_at: Date | null; restaurant_id: string | null };
+type RawUser = {
+  id: string;
+  email: string;
+  password_hash: string;
+  role: Role;
+  name: string;
+  disabled_at: Date | null;
+  restaurant_id: string | null;
+};
 const mapUser = (r: RawUser): UserRow => ({
   id: r.id,
   email: r.email,
@@ -38,7 +46,15 @@ export async function findUserById(db: Queryable, id: string): Promise<UserRow |
 
 export async function insertUser(
   db: Queryable,
-  u: { id: string; email: string; passwordHash: string; role: Role; name: string; phone: string | null; createdAt: Date },
+  u: {
+    id: string;
+    email: string;
+    passwordHash: string;
+    role: Role;
+    name: string;
+    phone: string | null;
+    createdAt: Date;
+  },
 ): Promise<void> {
   await db.query(
     `INSERT INTO users (id, email, password_hash, role, name, phone, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -56,7 +72,15 @@ export interface RefreshRow {
 
 export async function insertRefreshToken(
   db: Queryable,
-  t: { id: string; userId: string; familyId: string; tokenHash: Buffer; expiresAt: Date; userAgent: string | null; createdAt: Date },
+  t: {
+    id: string;
+    userId: string;
+    familyId: string;
+    tokenHash: Buffer;
+    expiresAt: Date;
+    userAgent: string | null;
+    createdAt: Date;
+  },
 ): Promise<void> {
   await db.query(
     `INSERT INTO refresh_tokens (id, user_id, family_id, token_hash, expires_at, user_agent, created_at)
@@ -70,7 +94,12 @@ export async function insertRefreshToken(
  * still active. Returns the row if THIS call consumed it, null otherwise (already used / unknown).
  * The conditional UPDATE is what makes concurrent refreshes safe (only one wins).
  */
-export async function consumeRefreshToken(db: Queryable, tokenHash: Buffer, replacedBy: string, now: Date): Promise<RefreshRow | null> {
+export async function consumeRefreshToken(
+  db: Queryable,
+  tokenHash: Buffer,
+  replacedBy: string,
+  now: Date,
+): Promise<RefreshRow | null> {
   const r = await one<{ id: string; user_id: string; family_id: string; expires_at: Date; revoked_at: Date | null }>(
     db,
     `UPDATE refresh_tokens SET revoked_at = $3, replaced_by = $2
@@ -92,5 +121,8 @@ export async function findRefreshByHash(db: Queryable, tokenHash: Buffer): Promi
 }
 
 export async function revokeFamily(db: Queryable, familyId: string, now: Date): Promise<void> {
-  await db.query(`UPDATE refresh_tokens SET revoked_at = $2 WHERE family_id = $1 AND revoked_at IS NULL`, [familyId, now]);
+  await db.query(`UPDATE refresh_tokens SET revoked_at = $2 WHERE family_id = $1 AND revoked_at IS NULL`, [
+    familyId,
+    now,
+  ]);
 }

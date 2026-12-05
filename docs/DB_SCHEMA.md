@@ -190,7 +190,8 @@ Indexes: `(order_id, attempt_no)` → order detail/copilot; `(decided_at)` BRIN 
 | request_id | text NULL | |
 | created_at | timestamptz | |
 | published_at | timestamptz NULL | set by relay |
-Indexes: `(created_at) WHERE published_at IS NULL` → relay polling; `(aggregate_id, created_at)` → order timeline.
+| seq | bigint identity | insertion order (0003); used for all ordering |
+Indexes: `(seq) WHERE published_at IS NULL` → relay polling; `(aggregate_id, seq)` → order timeline.
 
 ### rider_location_history
 | id bigserial PK | rider_id uuid | location geography(Point) | recorded_at timestamptz | speed_mps real NULL | accuracy_m real |
@@ -251,4 +252,5 @@ Filled `actual_sec` when AT_PICKUP. Index `(model_version, created_at)` → onli
 |---|---|---|
 | 2026-11-30 | — | Initial design |
 | 2026-11-30 | 0001_init | All tables, enums and indexes from §3 (copilot views come later, in T33) |
+| 2026-12-05 | 0003_event_sequence | `order_events.seq` identity column; timeline + relay ordered by seq (E005) |
 | 2026-11-30 | 0002_grants | dispatch_app DML grants + default privileges; roles created by infra/postgres/init/01-roles.sh |

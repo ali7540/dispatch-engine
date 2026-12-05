@@ -37,17 +37,53 @@ interface Rule {
 
 /** Every allowed (from-state, action) pair. Anything not listed here is rejected. */
 export const ORDER_RULES: Record<Exclude<OrderAction, 'cancel'>, Rule> = {
-  accept: { from: ['PLACED'], to: 'ACCEPTED', actors: ['restaurant'], event: 'order.accepted', effects: ['SCHEDULE_DISPATCH'] },
+  accept: {
+    from: ['PLACED'],
+    to: 'ACCEPTED',
+    actors: ['restaurant'],
+    event: 'order.accepted',
+    effects: ['SCHEDULE_DISPATCH'],
+  },
   reject: { from: ['PLACED'], to: 'REJECTED', actors: ['restaurant'], event: 'order.rejected', effects: [] },
-  startDispatch: { from: ['ACCEPTED'], to: 'DISPATCHING', actors: ['system'], event: 'order.dispatching', effects: ['START_DISPATCH'] },
-  retryDispatch: { from: ['UNASSIGNABLE'], to: 'DISPATCHING', actors: ['system', 'ops'], event: 'order.dispatching', effects: ['START_DISPATCH'] },
+  startDispatch: {
+    from: ['ACCEPTED'],
+    to: 'DISPATCHING',
+    actors: ['system'],
+    event: 'order.dispatching',
+    effects: ['START_DISPATCH'],
+  },
+  retryDispatch: {
+    from: ['UNASSIGNABLE'],
+    to: 'DISPATCHING',
+    actors: ['system', 'ops'],
+    event: 'order.dispatching',
+    effects: ['START_DISPATCH'],
+  },
   assign: { from: ['DISPATCHING'], to: 'ASSIGNED', actors: ['system'], event: 'order.assigned', effects: [] },
   exhaust: { from: ['DISPATCHING'], to: 'UNASSIGNABLE', actors: ['system'], event: 'order.unassignable', effects: [] },
   arrivedPickup: { from: ['ASSIGNED'], to: 'AT_PICKUP', actors: ['rider'], event: 'order.at_pickup', effects: [] },
   pickedUp: { from: ['AT_PICKUP'], to: 'PICKED_UP', actors: ['rider'], event: 'order.picked_up', effects: [] },
-  delivered: { from: ['PICKED_UP'], to: 'DELIVERED', actors: ['rider'], event: 'order.delivered', effects: ['RELEASE_RIDER'] },
-  riderLost: { from: ['ASSIGNED'], to: 'DISPATCHING', actors: ['system'], event: 'order.dispatching', effects: ['RELEASE_RIDER', 'START_DISPATCH'] },
-  reassign: { from: ['ASSIGNED', 'AT_PICKUP'], to: 'DISPATCHING', actors: ['ops'], event: 'order.dispatching', effects: ['RELEASE_RIDER', 'START_DISPATCH'] },
+  delivered: {
+    from: ['PICKED_UP'],
+    to: 'DELIVERED',
+    actors: ['rider'],
+    event: 'order.delivered',
+    effects: ['RELEASE_RIDER'],
+  },
+  riderLost: {
+    from: ['ASSIGNED'],
+    to: 'DISPATCHING',
+    actors: ['system'],
+    event: 'order.dispatching',
+    effects: ['RELEASE_RIDER', 'START_DISPATCH'],
+  },
+  reassign: {
+    from: ['ASSIGNED', 'AT_PICKUP'],
+    to: 'DISPATCHING',
+    actors: ['ops'],
+    event: 'order.dispatching',
+    effects: ['RELEASE_RIDER', 'START_DISPATCH'],
+  },
 };
 
 /** Who may cancel from which state (DISPATCH_ENGINE §2.1). Cancel after PICKED_UP is not allowed in v1. */
@@ -117,7 +153,8 @@ export function transitionOrder(
 ): Result<Transition, TransitionError> {
   if (action === 'cancel') {
     const allowed = CANCEL_RULES[order.status];
-    if (!allowed) return fail(order, action, 'NOT_ALLOWED_FROM_STATE', `Order cannot be cancelled when ${order.status}`);
+    if (!allowed)
+      return fail(order, action, 'NOT_ALLOWED_FROM_STATE', `Order cannot be cancelled when ${order.status}`);
     if (!allowed.includes(ctx.actor)) {
       return fail(order, action, 'ACTOR_NOT_ALLOWED', `A ${ctx.actor} cannot cancel an order that is ${order.status}`);
     }
@@ -136,18 +173,32 @@ export function transitionOrder(
 
   // Guards (INV-7): physical presence and food readiness.
   if (action === 'arrivedPickup' || action === 'pickedUp') {
-    if (ctx.distanceToPickupM === undefined) return fail(order, action, 'NO_FRESH_LOCATION', 'No recent location for rider');
+    if (ctx.distanceToPickupM === undefined)
+      return fail(order, action, 'NO_FRESH_LOCATION', 'No recent location for rider');
     if (ctx.distanceToPickupM > PICKUP_GEOFENCE_M) {
-      return fail(order, action, 'OUTSIDE_PICKUP_GEOFENCE', `Rider is ${Math.round(ctx.distanceToPickupM)} m from the restaurant (max ${PICKUP_GEOFENCE_M} m)`, Math.round(ctx.distanceToPickupM));
+      return fail(
+        order,
+        action,
+        'OUTSIDE_PICKUP_GEOFENCE',
+        `Rider is ${Math.round(ctx.distanceToPickupM)} m from the restaurant (max ${PICKUP_GEOFENCE_M} m)`,
+        Math.round(ctx.distanceToPickupM),
+      );
     }
   }
   if (action === 'pickedUp' && order.foodReadyAt === null) {
     return fail(order, action, 'FOOD_NOT_READY', 'Order cannot be picked up before food is ready');
   }
   if (action === 'delivered') {
-    if (ctx.distanceToDropM === undefined) return fail(order, action, 'NO_FRESH_LOCATION', 'No recent location for rider');
+    if (ctx.distanceToDropM === undefined)
+      return fail(order, action, 'NO_FRESH_LOCATION', 'No recent location for rider');
     if (ctx.distanceToDropM > DROP_GEOFENCE_M) {
-      return fail(order, action, 'OUTSIDE_DROP_GEOFENCE', `Rider is ${Math.round(ctx.distanceToDropM)} m from the drop point (max ${DROP_GEOFENCE_M} m)`, Math.round(ctx.distanceToDropM));
+      return fail(
+        order,
+        action,
+        'OUTSIDE_DROP_GEOFENCE',
+        `Rider is ${Math.round(ctx.distanceToDropM)} m from the drop point (max ${DROP_GEOFENCE_M} m)`,
+        Math.round(ctx.distanceToDropM),
+      );
     }
   }
 
@@ -155,7 +206,13 @@ export function transitionOrder(
 }
 
 /** Restaurant may mark food ready while the order is being prepared or waiting for/with a rider. */
-export const MARK_READY_STATES: readonly OrderStatus[] = ['ACCEPTED', 'DISPATCHING', 'UNASSIGNABLE', 'ASSIGNED', 'AT_PICKUP'];
+export const MARK_READY_STATES: readonly OrderStatus[] = [
+  'ACCEPTED',
+  'DISPATCHING',
+  'UNASSIGNABLE',
+  'ASSIGNED',
+  'AT_PICKUP',
+];
 
 export function canMarkReady(order: OrderSnapshot): Result<true, string> {
   if (!MARK_READY_STATES.includes(order.status)) return err(`Cannot mark ready when order is ${order.status}`);

@@ -32,14 +32,29 @@ export async function insertEvent(tx: Queryable, e: NewEvent): Promise<string> {
   await tx.query(
     `INSERT INTO order_events (id, aggregate_type, aggregate_id, type, payload, actor_user_id, request_id, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [id, e.aggregateType, e.aggregateId, e.type, JSON.stringify(e.payload ?? {}), e.actorUserId ?? null, e.requestId ?? null, e.at],
+    [
+      id,
+      e.aggregateType,
+      e.aggregateId,
+      e.type,
+      JSON.stringify(e.payload ?? {}),
+      e.actorUserId ?? null,
+      e.requestId ?? null,
+      e.at,
+    ],
   );
   return id;
 }
 
 type RawEvent = {
-  id: string; aggregate_type: AggregateType; aggregate_id: string; type: DomainEventType; payload: Record<string, unknown>;
-  actor_user_id: string | null; request_id: string | null; created_at: Date;
+  id: string;
+  aggregate_type: AggregateType;
+  aggregate_id: string;
+  type: DomainEventType;
+  payload: Record<string, unknown>;
+  actor_user_id: string | null;
+  request_id: string | null;
+  created_at: Date;
 };
 export const mapEvent = (r: RawEvent): EventRow => ({
   id: r.id,
@@ -57,7 +72,7 @@ export async function eventsFor(db: Queryable, aggregateId: string): Promise<Eve
   const rows = await many<RawEvent>(
     db,
     `SELECT id, aggregate_type, aggregate_id, type, payload, actor_user_id, request_id, created_at
-       FROM order_events WHERE aggregate_id = $1 ORDER BY created_at, id`,
+       FROM order_events WHERE aggregate_id = $1 ORDER BY seq`,
     [aggregateId],
   );
   return rows.map(mapEvent);

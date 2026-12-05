@@ -15,8 +15,13 @@ beforeEach(() => t.reset());
 afterAll(() => t.close());
 
 const api = (p: string) => `/api/v1${p}`;
-const post = (u: TestUser, path: string, body: object = {}) => request(t.app).post(api(path)).set('authorization', `Bearer ${u.token}`).send(body);
-const ping = (msAgo = 1000, at = MG_ROAD, accuracyM = 10) => ({ ...at, accuracyM, recordedAt: new Date(t.clock.now().getTime() - msAgo).toISOString() });
+const post = (u: TestUser, path: string, body: object = {}) =>
+  request(t.app).post(api(path)).set('authorization', `Bearer ${u.token}`).send(body);
+const ping = (msAgo = 1000, at = MG_ROAD, accuracyM = 10) => ({
+  ...at,
+  accuracyM,
+  recordedAt: new Date(t.clock.now().getTime() - msAgo).toISOString(),
+});
 
 async function onShift(): Promise<TestUser> {
   const rider = await makeUser(t, 'rider');
@@ -112,10 +117,19 @@ describe('history sampler', () => {
       t.clock.advance(1500);
       await post(rider, '/rider/location', ping(100, north(MG_ROAD, i * 5)));
     }
-    const cfg = { name: 'history-sampler', stream: keys.stream('locations'), consumerId: 'c1', blockMs: 10, handler: historySamplerHandler(t.deps) };
+    const cfg = {
+      name: 'history-sampler',
+      stream: keys.stream('locations'),
+      consumerId: 'c1',
+      blockMs: 10,
+      handler: historySamplerHandler(t.deps),
+    };
     await ensureGroup(t.deps.redis, cfg.stream, cfg.name);
     await consumeOnce(t.deps.redis, cfg, t.deps.logger);
-    const { rows } = await t.deps.db.query(`SELECT count(*)::int AS n FROM rider_location_history WHERE rider_id = $1`, [rider.id]);
+    const { rows } = await t.deps.db.query(
+      `SELECT count(*)::int AS n FROM rider_location_history WHERE rider_id = $1`,
+      [rider.id],
+    );
     expect(rows[0].n).toBe(1);
   });
 });

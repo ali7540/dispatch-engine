@@ -22,7 +22,12 @@ describe('seed world', () => {
   });
 
   it('ids and emails are unique', () => {
-    const ids = [...w.users.map((u) => u.id), ...w.restaurants.map((r) => r.id), ...w.menuItems.map((m) => m.id), ...w.zones.map((z) => z.id)];
+    const ids = [
+      ...w.users.map((u) => u.id),
+      ...w.restaurants.map((r) => r.id),
+      ...w.menuItems.map((m) => m.id),
+      ...w.zones.map((z) => z.id),
+    ];
     expect(new Set(ids).size).toBe(ids.length);
     expect(new Set(w.users.map((u) => u.email)).size).toBe(w.users.length);
   });
@@ -32,7 +37,9 @@ describe('seed world', () => {
       expect(inBBox(r.location, BLR_BBOX)).toBe(true);
       const z = w.zones.find((zz) => zz.id === r.zoneId)!;
       const [sw, , ne] = [z.ring[0]!, z.ring[1]!, z.ring[2]!];
-      expect(r.location.lat >= sw.lat && r.location.lat <= ne.lat && r.location.lng >= sw.lng && r.location.lng <= ne.lng).toBe(true);
+      expect(
+        r.location.lat >= sw.lat && r.location.lat <= ne.lat && r.location.lng >= sw.lng && r.location.lng <= ne.lng,
+      ).toBe(true);
       expect(r.prepSec >= 300 && r.prepSec <= 3600).toBe(true);
     }
   });

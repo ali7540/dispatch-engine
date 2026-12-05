@@ -21,7 +21,13 @@ export interface SeedCounts {
 export async function seedWorld(pool: Pool, world: SeedWorld, passwordHash: string): Promise<SeedCounts> {
   const skip = 'ON CONFLICT (id) DO NOTHING';
   await withTx(pool, async (tx) => {
-    await insertMany(tx, 'zones', ['id', 'name', 'boundary'], world.zones.map((z) => [z.id, z.name, polygonEwkt(z.ring)]), { onConflict: skip });
+    await insertMany(
+      tx,
+      'zones',
+      ['id', 'name', 'boundary'],
+      world.zones.map((z) => [z.id, z.name, polygonEwkt(z.ring)]),
+      { onConflict: skip },
+    );
     await insertMany(
       tx,
       'users',
@@ -51,7 +57,13 @@ export async function seedWorld(pool: Pool, world: SeedWorld, passwordHash: stri
       { onConflict: skip },
     );
   });
-  const { rows } = await pool.query<{ zones: number; users: number; restaurants: number; menu_items: number; riders: number }>(`
+  const { rows } = await pool.query<{
+    zones: number;
+    users: number;
+    restaurants: number;
+    menu_items: number;
+    riders: number;
+  }>(`
     SELECT (SELECT count(*) FROM zones)::int AS zones, (SELECT count(*) FROM users)::int AS users,
            (SELECT count(*) FROM restaurants)::int AS restaurants, (SELECT count(*) FROM menu_items)::int AS menu_items,
            (SELECT count(*) FROM riders)::int AS riders`);

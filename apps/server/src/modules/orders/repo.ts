@@ -60,13 +60,39 @@ const SELECT = `
     LEFT JOIN users ru ON ru.id = o.assigned_rider_id`;
 
 type Raw = {
-  id: string; status: OrderStatus; version: number; customer_id: string; restaurant_id: string; restaurant_name: string;
-  owner_user_id: string; pickup_lat: number; pickup_lng: number; pickup_zone_id: string; drop_lat: number; drop_lng: number;
-  drop_zone_id: string; drop_address_text: string; note: string | null; items_total_paise: number; delivery_fee_paise: number;
-  rider_payout_paise: number; prep_sec: number | null; ready_at_estimate: Date | null; food_ready_at: Date | null;
-  dispatch_at: Date | null; promised_at: Date | null; assigned_rider_id: string | null; rider_name: string | null;
-  placed_at: Date; accepted_at: Date | null; assigned_at: Date | null; picked_up_at: Date | null; delivered_at: Date | null;
-  cancelled_at: Date | null; cancel_reason: string | null; items: OrderItemRow[];
+  id: string;
+  status: OrderStatus;
+  version: number;
+  customer_id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  owner_user_id: string;
+  pickup_lat: number;
+  pickup_lng: number;
+  pickup_zone_id: string;
+  drop_lat: number;
+  drop_lng: number;
+  drop_zone_id: string;
+  drop_address_text: string;
+  note: string | null;
+  items_total_paise: number;
+  delivery_fee_paise: number;
+  rider_payout_paise: number;
+  prep_sec: number | null;
+  ready_at_estimate: Date | null;
+  food_ready_at: Date | null;
+  dispatch_at: Date | null;
+  promised_at: Date | null;
+  assigned_rider_id: string | null;
+  rider_name: string | null;
+  placed_at: Date;
+  accepted_at: Date | null;
+  assigned_at: Date | null;
+  picked_up_at: Date | null;
+  delivered_at: Date | null;
+  cancelled_at: Date | null;
+  cancel_reason: string | null;
+  items: OrderItemRow[];
 };
 
 const map = (r: Raw): OrderRow => ({
@@ -108,7 +134,12 @@ export async function findOrder(db: Queryable, id: string): Promise<OrderRow | n
   return r && map(r);
 }
 
-export async function listByCustomer(db: Queryable, customerId: string, limit: number, before?: { placedAt: string; id: string }) {
+export async function listByCustomer(
+  db: Queryable,
+  customerId: string,
+  limit: number,
+  before?: { placedAt: string; id: string },
+) {
   const rows = await many<Raw>(
     db,
     `${SELECT} WHERE o.customer_id = $1 AND ($2::timestamptz IS NULL OR (o.placed_at, o.id) < ($2::timestamptz, $3::uuid))
@@ -157,8 +188,21 @@ export async function insertOrder(tx: Queryable, o: NewOrder): Promise<void> {
     `INSERT INTO orders (id, customer_id, restaurant_id, status, items_total_paise, delivery_fee_paise, rider_payout_paise,
        pickup_location, pickup_zone_id, drop_location, drop_zone_id, drop_address_text, note, placed_at, updated_at)
      VALUES ($1, $2, $3, 'PLACED', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13)`,
-    [o.id, o.customerId, o.restaurantId, o.itemsTotalPaise, o.deliveryFeePaise, o.riderPayoutPaise, pointEwkt(o.pickup),
-      o.pickupZoneId, pointEwkt(o.drop), o.dropZoneId, o.dropAddress, o.note, o.placedAt],
+    [
+      o.id,
+      o.customerId,
+      o.restaurantId,
+      o.itemsTotalPaise,
+      o.deliveryFeePaise,
+      o.riderPayoutPaise,
+      pointEwkt(o.pickup),
+      o.pickupZoneId,
+      pointEwkt(o.drop),
+      o.dropZoneId,
+      o.dropAddress,
+      o.note,
+      o.placedAt,
+    ],
   );
   for (const i of o.items) {
     await tx.query(
@@ -211,6 +255,9 @@ export async function updateOrderIf(
 
 /** Latest dispatch strategy from dispatch_config (default SMART until ops changes it). */
 export async function currentStrategy(db: Queryable): Promise<DispatchStrategy> {
-  const r = await one<{ strategy: DispatchStrategy }>(db, `SELECT strategy FROM dispatch_config ORDER BY version DESC LIMIT 1`);
+  const r = await one<{ strategy: DispatchStrategy }>(
+    db,
+    `SELECT strategy FROM dispatch_config ORDER BY version DESC LIMIT 1`,
+  );
   return r?.strategy ?? 'SMART';
 }

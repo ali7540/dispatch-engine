@@ -3,11 +3,41 @@
 import { SeededRng } from '../../lib/clock.ts';
 import type { LatLng } from '../../domain/geo.ts';
 
-export interface SeedZone { id: string; name: string; ring: LatLng[]; center: LatLng; weight: number }
-export interface SeedRestaurant { id: string; ownerId: string; name: string; zoneId: string; location: LatLng; address: string; prepSec: number }
-export interface SeedMenuItem { id: string; restaurantId: string; name: string; pricePaise: number }
-export interface SeedUser { id: string; email: string; role: 'customer' | 'restaurant' | 'rider' | 'ops'; name: string }
-export interface SeedRider { id: string; vehicle: 'BIKE' | 'SCOOTER_EV' | 'BICYCLE'; homeZoneId: string; maxBatch: number; isSimulated: boolean }
+export interface SeedZone {
+  id: string;
+  name: string;
+  ring: LatLng[];
+  center: LatLng;
+  weight: number;
+}
+export interface SeedRestaurant {
+  id: string;
+  ownerId: string;
+  name: string;
+  zoneId: string;
+  location: LatLng;
+  address: string;
+  prepSec: number;
+}
+export interface SeedMenuItem {
+  id: string;
+  restaurantId: string;
+  name: string;
+  pricePaise: number;
+}
+export interface SeedUser {
+  id: string;
+  email: string;
+  role: 'customer' | 'restaurant' | 'rider' | 'ops';
+  name: string;
+}
+export interface SeedRider {
+  id: string;
+  vehicle: 'BIKE' | 'SCOOTER_EV' | 'BICYCLE';
+  homeZoneId: string;
+  maxBatch: number;
+  isSimulated: boolean;
+}
 
 export interface SeedWorld {
   zones: SeedZone[];
@@ -18,8 +48,20 @@ export interface SeedWorld {
 }
 
 export const BLR_BBOX = { minLng: 77.45, minLat: 12.85, maxLng: 77.75, maxLat: 13.1 };
-const ZONE_NAMES = ['Yelahanka', 'Hebbal', 'KR Puram', 'Whitefield', 'Malleshwaram', 'MG Road', 'Indiranagar', 'Marathahalli',
-  'Vijayanagar', 'Jayanagar', 'Koramangala', 'HSR Layout'];
+const ZONE_NAMES = [
+  'Yelahanka',
+  'Hebbal',
+  'KR Puram',
+  'Whitefield',
+  'Malleshwaram',
+  'MG Road',
+  'Indiranagar',
+  'Marathahalli',
+  'Vijayanagar',
+  'Jayanagar',
+  'Koramangala',
+  'HSR Layout',
+];
 const CUISINES: Record<string, string[]> = {
   Biryani: ['Chicken Biryani', 'Mutton Biryani', 'Veg Biryani', 'Raita', 'Chicken 65', 'Gulab Jamun'],
   'South Indian': ['Masala Dosa', 'Idli Vada', 'Rava Dosa', 'Filter Coffee', 'Pongal', 'Kesari Bath'],
@@ -28,7 +70,20 @@ const CUISINES: Record<string, string[]> = {
   Pizza: ['Margherita', 'Farmhouse', 'Pepperoni', 'Garlic Bread', 'Pasta Arrabbiata', 'Brownie'],
   Burgers: ['Classic Burger', 'Chicken Burger', 'Fries', 'Peri Peri Fries', 'Shake', 'Wrap'],
 };
-const BRAND_WORDS = ['Meghana', 'Udupi', 'Empire', 'Royal', 'Namma', 'Delhi', 'Golden', 'Urban', 'Spice', 'Corner', 'Hatti', 'Paradise'];
+const BRAND_WORDS = [
+  'Meghana',
+  'Udupi',
+  'Empire',
+  'Royal',
+  'Namma',
+  'Delhi',
+  'Golden',
+  'Urban',
+  'Spice',
+  'Corner',
+  'Hatti',
+  'Paradise',
+];
 
 /**
  * Deterministic UUID v7-shaped ids: a fixed time prefix + a counter, so ids are stable across runs
@@ -39,7 +94,9 @@ export function seedId(kind: number, n: number): string {
   return `0193b000-0000-7000-8000-${tail}`;
 }
 
-export function buildWorld(opts: { seed?: number; restaurants?: number; riders?: number; customers?: number } = {}): SeedWorld {
+export function buildWorld(
+  opts: { seed?: number; restaurants?: number; riders?: number; customers?: number } = {},
+): SeedWorld {
   const rng = new SeededRng(opts.seed ?? 1);
   const nRestaurants = opts.restaurants ?? 300;
   const nRiders = opts.riders ?? 2000;
@@ -106,7 +163,12 @@ export function buildWorld(opts: { seed?: number; restaurants?: number; riders?:
       prepSec: rng.int(8, 25) * 60,
     });
     CUISINES[cuisine]!.forEach((dish, j) => {
-      menuItems.push({ id: seedId(6, i * 20 + j), restaurantId: id, name: dish, pricePaise: rng.int(8, 45) * 1000 - 100 });
+      menuItems.push({
+        id: seedId(6, i * 20 + j),
+        restaurantId: id,
+        name: dish,
+        pricePaise: rng.int(8, 45) * 1000 - 100,
+      });
     });
   }
 

@@ -19,7 +19,11 @@ export interface IdempotentResult {
   body: unknown;
 }
 
-const stableHash = (route: string, body: unknown) => createHash('sha256').update(route).update(JSON.stringify(body ?? {})).digest();
+const stableHash = (route: string, body: unknown) =>
+  createHash('sha256')
+    .update(route)
+    .update(JSON.stringify(body ?? {}))
+    .digest();
 
 export async function withIdempotency(
   deps: { db: Pool; clock: Clock },
@@ -55,7 +59,8 @@ export async function withIdempotency(
     if (!existing.request_hash.equals(hash)) {
       throw new AppError('IDEMPOTENCY_KEY_REUSED', 'This Idempotency-Key was already used for a different request');
     }
-    if (existing.status_code === null) throw new AppError('CONFLICT', 'A request with this Idempotency-Key is still in progress');
+    if (existing.status_code === null)
+      throw new AppError('CONFLICT', 'A request with this Idempotency-Key is still in progress');
     res.setHeader('Idempotent-Replayed', 'true');
     res.status(existing.status_code).json(existing.response_body);
     return;
@@ -63,12 +68,10 @@ export async function withIdempotency(
 
   try {
     const result = await handler();
-    await deps.db.query(`UPDATE idempotency_keys SET status_code = $3, response_body = $4 WHERE user_id = $1 AND key = $2`, [
-      userId,
-      key,
-      result.status,
-      JSON.stringify(result.body),
-    ]);
+    await deps.db.query(
+      `UPDATE idempotency_keys SET status_code = $3, response_body = $4 WHERE user_id = $1 AND key = $2`,
+      [userId, key, result.status, JSON.stringify(result.body)],
+    );
     res.status(result.status).json(result.body);
   } catch (err) {
     // Failed requests may be retried with the same key: release it. (Domain errors are not cached.)

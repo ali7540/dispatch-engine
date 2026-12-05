@@ -84,9 +84,22 @@ export async function writePing(redis: Redis, riderId: string, p: AcceptedPing):
     .expire(keys.rider(riderId), RIDER_HASH_TTL_SEC)
     .xadd(
       keys.stream('locations'),
-      'MAXLEN', '~', LOCATION_STREAM_MAXLEN, '*',
-      'riderId', riderId, 'lat', String(p.lat), 'lng', String(p.lng),
-      'accuracyM', String(p.accuracyM), 'speedMps', String(p.speedMps ?? ''), 'recordedAt', String(p.recordedAtMs),
+      'MAXLEN',
+      '~',
+      LOCATION_STREAM_MAXLEN,
+      '*',
+      'riderId',
+      riderId,
+      'lat',
+      String(p.lat),
+      'lng',
+      String(p.lng),
+      'accuracyM',
+      String(p.accuracyM),
+      'speedMps',
+      String(p.speedMps ?? ''),
+      'recordedAt',
+      String(p.recordedAtMs),
     )
     .exec();
   const failed = res?.find(([e]) => e);

@@ -17,7 +17,8 @@ export interface TimingInput {
   expectedPickupEtaSec?: number;
 }
 
-export const readyAtEstimate = (acceptedAt: Date, prepSec: number): Date => new Date(acceptedAt.getTime() + prepSec * 1000);
+export const readyAtEstimate = (acceptedAt: Date, prepSec: number): Date =>
+  new Date(acceptedAt.getTime() + prepSec * 1000);
 
 /** NEAREST (baseline) dispatches immediately; SMART waits until ready − pickup ETA − buffer. */
 export function computeDispatchAt(input: TimingInput): Date {
