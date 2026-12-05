@@ -1,6 +1,6 @@
 // Live rider state in Redis (source of truth for position/availability; Postgres mirrors status).
 // Hash de:rider:{id} fields: status, lat, lng, last_ping_at (ms), accuracy_m, speed_mps,
-// active_orders, pending_offer_id, shift_id, max_batch. GEO set de:geo:riders holds positions.
+// active_orders, pending_offer_id, shift_id, max_batch, idle_since. GEO set de:geo:riders holds positions.
 import type { Redis } from 'ioredis';
 import type { RiderLiveStatus } from '@de/shared';
 import { LOCATION_STREAM_MAXLEN, RIDER_HASH_TTL_SEC, keys } from '../../redis/keys.ts';
@@ -15,6 +15,7 @@ export interface RiderLive {
   pendingOfferId: string | null;
   shiftId: string | null;
   maxBatch: number;
+  idleSince: number | null; // epoch ms when the rider last became free (fairness)
 }
 
 const num = (v: string | undefined) => (v === undefined || v === '' ? null : Number(v));
@@ -32,10 +33,11 @@ export async function getRiderLive(redis: Redis, riderId: string): Promise<Rider
     pendingOfferId: h['pending_offer_id'] || null,
     shiftId: h['shift_id'] || null,
     maxBatch: Number(h['max_batch'] ?? 2),
+    idleSince: num(h['idle_since']),
   };
 }
 
-export async function setOnShift(redis: Redis, riderId: string, shiftId: string, maxBatch: number): Promise<void> {
+export async function setOnShift(redis: Redis, riderId: string, shiftId: string, maxBatch: number, nowMs: number): Promise<void> {
   await redis
     .multi()
     .hset(keys.rider(riderId), {
@@ -44,6 +46,7 @@ export async function setOnShift(redis: Redis, riderId: string, shiftId: string,
       active_orders: 0,
       pending_offer_id: '',
       max_batch: maxBatch,
+      idle_since: nowMs,
     })
     .expire(keys.rider(riderId), RIDER_HASH_TTL_SEC)
     .exec();

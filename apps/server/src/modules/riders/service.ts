@@ -92,7 +92,7 @@ export function createRiderService(deps: AppDeps) {
           at: now,
         });
       });
-      await live.setOnShift(redis, riderId, shiftId, rider.maxBatch);
+      await live.setOnShift(redis, riderId, shiftId, rider.maxBatch, now.getTime());
       return { shiftId, status: 'IDLE' as const };
     },
 
