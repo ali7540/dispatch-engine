@@ -151,9 +151,9 @@ Order = {
 ## 8. Copilot (ops only)
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/ops/copilot/chat` | `{conversationId?, message (≤1000)}` → `{conversationId, answer, citations:[{toolCallId, tool, args}], suggestedActions:[{type:"RETRY_DISPATCH"|"REASSIGN"|"OPEN_ORDER", orderId, label}], usage:{inputTokens, outputTokens}, latencyMs}` |
-| GET | `/ops/copilot/conversations/:id` | Messages (own conversations only) |
-| POST | `/ops/copilot/explain-assignment/:orderId` | Same response shape; uses only `get_dispatch_decision` |
+| POST | `/ops/copilot/chat` | `{conversationId?, message (1..1000)}` → `{conversationId, answer, citations:[{toolCallId, tool, args, rows}], suggestedActions:[{type:"RETRY_DISPATCH"\|"REASSIGN"\|"OPEN_ORDER", orderId, label}], usage:{inputTokens, outputTokens}, latencyMs}`. Limits → `429 COPILOT_BUDGET_EXCEEDED` (per user 20/min, 200/day; global daily tokens). Copilot off / LLM down → `503 DEPENDENCY_UNAVAILABLE` "Copilot unavailable". Ungrounded answers (after one retry) → "I couldn't verify that…" (T33) |
+| GET | `/ops/copilot/conversations/:id` | `{conversationId, messages:[{role, content, citations, suggestedActions, at}]}`; another user's conversation → 404 |
+| POST | `/ops/copilot/explain-assignment/:orderId` | Same response shape; the model is offered only `get_dispatch_decision` |
 
 LLM unavailable → `503 DEPENDENCY_UNAVAILABLE` with message "Copilot unavailable"; the rest of ops works.
 
@@ -195,6 +195,7 @@ All payload schemas: `packages/shared/src/events.ts`.
 | Date | Change |
 |---|---|
 | 2026-11-30 | v1 drafted |
+| 2026-12-06 | T33: copilot endpoints implemented (limits, 503, conversation ownership) |
 | 2026-12-06 | T32: `/ops/demand/forecast` implemented (shape extended with zoneName, predictedTotal, suggestion object) |
 | 2026-12-06 | T31: `/ops/analytics/eta-accuracy` |
 | 2026-12-05 | T28: analytics summary/timeseries (cached 30 s), versioned dispatch config with weight ranges, alerts list + live relay |

@@ -2,6 +2,7 @@
 // can swap any piece (fixed clock, test DB, fake clients) — docs/TESTING.md §3.
 import type { Pool } from 'pg';
 import type { Redis } from 'ioredis';
+import type { LlmClient } from './clients/llm/types.ts';
 import type { MlClient } from './clients/ml/types.ts';
 import type { Logger } from './config/logger.ts';
 import type { Settings } from './config/settings.ts';
@@ -24,4 +25,8 @@ export interface AppDeps {
   dispatchScheduler: DispatchScheduler;
   /** ML service client (ETA, demand). Never throws; falls back to the baselines (ADR-0008). */
   ml: MlClient;
+  /** Read-only pool (role dispatch_copilot_ro, copilot_* views only). Null when not configured. */
+  copilotDb: Pool | null;
+  /** LLM for the copilot; null when the copilot is disabled (no key yet). */
+  llm: LlmClient | null;
 }

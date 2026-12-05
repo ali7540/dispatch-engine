@@ -45,6 +45,8 @@ export const ALL_TABLES = [
   'demand_forecasts',
   'eta_predictions',
   'sim_runs',
+  'copilot_conversations',
+  'copilot_messages',
 ];
 
 export interface TestContext {
@@ -84,6 +86,8 @@ export async function createTestContext(
     jobs,
     dispatchScheduler: scheduler,
     ml: new FakeMlClient(),
+    copilotDb: settings.databaseUrlCopilotRo ? createPool(settings.databaseUrlCopilotRo, 2) : null,
+    llm: null,
     ...overrides,
   };
   if (opts.realDispatch) deps.dispatchScheduler = createDispatchScheduler(jobs, () => engineFor(deps));
@@ -103,7 +107,7 @@ export async function createTestContext(
       scheduler.cancelled.length = 0;
     },
     async close() {
-      await Promise.allSettled([deps.db.end(), deps.redis.quit(), ownerPool.end()]);
+      await Promise.allSettled([deps.db.end(), deps.redis.quit(), ownerPool.end(), deps.copilotDb?.end()]);
     },
   };
   return ctx;

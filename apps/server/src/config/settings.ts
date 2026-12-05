@@ -44,6 +44,17 @@ const EnvSchema = z.object({
   ML_SERVICE_TOKEN: z.string().min(8).optional(),
   ML_TIMEOUT_MS: z.coerce.number().int().min(10).max(5000).default(150), // ai-safety.md: 150 ms
   ML_ETA_ENABLED: bool.default(false), // 👤 only after the EVAL target is met
+
+  // LLM ops copilot (LLM_COPILOT, ai-safety.md). Off until the human provides a key.
+  DATABASE_URL_EVAL: z.string().startsWith('postgres').optional(),
+  COPILOT_ENABLED: bool.default(false),
+  LLM_BASE_URL: z.url().default('https://generativelanguage.googleapis.com/v1beta/openai/'),
+  LLM_API_KEY: z.string().optional(),
+  LLM_MODEL: z.string().optional(),
+  LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000), // whole turn (ai-safety.md: 30 s)
+  LLM_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(0).default(500_000),
+  COPILOT_USER_DAILY_REQUESTS: z.coerce.number().int().min(1).default(200),
+  COPILOT_USER_PER_MIN: z.coerce.number().int().min(1).default(20),
 });
 
 export type Settings = Readonly<{
@@ -73,6 +84,15 @@ export type Settings = Readonly<{
   mlServiceToken: string | undefined;
   mlTimeoutMs: number;
   mlEtaEnabled: boolean;
+  databaseUrlEval: string | undefined;
+  copilotEnabled: boolean;
+  llmBaseUrl: string;
+  llmApiKey: string | undefined;
+  llmModel: string | undefined;
+  llmTimeoutMs: number;
+  llmDailyTokenBudget: number;
+  copilotUserDailyRequests: number;
+  copilotUserPerMin: number;
 }>;
 
 export class ConfigError extends Error {}
@@ -137,6 +157,15 @@ export function loadSettings(env: Record<string, string | undefined> = process.e
     mlServiceToken: e.ML_SERVICE_TOKEN,
     mlTimeoutMs: e.ML_TIMEOUT_MS,
     mlEtaEnabled: e.ML_ETA_ENABLED,
+    databaseUrlEval: e.DATABASE_URL_EVAL,
+    copilotEnabled: e.COPILOT_ENABLED,
+    llmBaseUrl: e.LLM_BASE_URL,
+    llmApiKey: e.LLM_API_KEY,
+    llmModel: e.LLM_MODEL,
+    llmTimeoutMs: e.LLM_TIMEOUT_MS,
+    llmDailyTokenBudget: e.LLM_DAILY_TOKEN_BUDGET,
+    copilotUserDailyRequests: e.COPILOT_USER_DAILY_REQUESTS,
+    copilotUserPerMin: e.COPILOT_USER_PER_MIN,
   });
 }
 
@@ -149,6 +178,8 @@ export function redacted(s: Settings): Record<string, unknown> {
     metricsToken: s.metricsToken ? '***' : undefined,
     seedPassword: s.seedPassword ? '***' : undefined,
     mlServiceToken: s.mlServiceToken ? '***' : undefined,
+    llmApiKey: s.llmApiKey ? '***' : undefined,
+    databaseUrlEval: maskUrl(s.databaseUrlEval),
     databaseUrl: maskUrl(s.databaseUrl),
     databaseUrlMigrate: maskUrl(s.databaseUrlMigrate),
     databaseUrlCopilotRo: maskUrl(s.databaseUrlCopilotRo),

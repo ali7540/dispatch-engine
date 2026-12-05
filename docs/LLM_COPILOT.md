@@ -39,6 +39,12 @@ System prompt (versioned in `modules/copilot/prompts/system.v1.md`, version stor
 5. Output checks: (a) **groundedness**: every UUID and every number with ≥ 2 digits in the answer must appear in this turn's tool results (else retry once with a correction message; then answer "I couldn't verify that"); (b) suggested actions must reference order ids seen in tool results and be one of the allowed types; (c) no email/phone patterns.
 6. Persist messages, tokens and latency; metrics `copilot_requests_total{outcome}`, `copilot_latency_seconds`, `copilot_grounding_failures_total`.
 
+## 4b. Implementation notes (T33)
+- Tool results give times in **IST** (`…+05:30`), the city's clock, so answers quoting local times stay grounded.
+- Groundedness also accepts numbers from the user's own question ("last 120 minutes").
+- Limits are enforced per authenticated user: 20/min (Redis sliding window) and 200/day (Redis counter); the global daily token budget is a Redis counter per UTC day. All three answer `429 COPILOT_BUDGET_EXCEEDED`.
+- Eval world: `make seed-eval` builds `dispatch_eval` from `src/db/seed/eval-world.ts`; every number in `evals/copilot/eval-world.md` is checked by `copilot.test.ts > eval world (AC5)`.
+
 ## 5. UI
 Ops dashboard side panel: chat thread, each answer shows "Sources" (expandable tool calls with args + row counts) and suggested-action buttons that open the relevant order page or confirmation dialog (the dialog calls the normal ops endpoint; the copilot never executes actions). "Explain assignment" button on the order detail page calls `/ops/copilot/explain-assignment/:orderId`.
 

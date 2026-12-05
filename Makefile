@@ -93,7 +93,8 @@ sim-history: ## ML training data from the offline simulator: N full days, same f
 	npm run history -w @de/simulator -- --days $(or $(DAYS),14)
 loadtest: ; @echo "not implemented yet (T35)"
 eval: ; @echo "not implemented yet (T34)"
-seed-eval: ; @echo "not implemented yet (T33)"
+seed-eval: ## Build the copilot eval world in dispatch_eval (evals/copilot/eval-world.md)
+	$(SERVER) seed-eval
 ml-train-eta: ## Train the pickup-ETA model on services/ml/data (make sim-history first)
 	$(ML)/python -m training.train_eta
 ml-eval: ## Append the newest models' held-out results + verdict to evals/ml/results.md

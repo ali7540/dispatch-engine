@@ -9,6 +9,9 @@ export const keys = {
   rateLimit: (bucket: string, subject: string) => `de:rl:${bucket}:${subject}`,
   /** Short-lived cache of an analytics response (T28, 30 s TTL). */
   analyticsCache: (hash: string) => `de:cache:analytics:${hash}`,
+  /** Copilot: global tokens used on a UTC day, and one user's requests that day (T33). */
+  copilotTokens: (day: string) => `de:copilot:tokens:${day}`,
+  copilotUserDay: (userId: string, day: string) => `de:copilot:req:${userId}:${day}`,
   processed: (consumer: string, eventId: string) => `de:processed:${consumer}:${eventId}`,
   lastHistorySample: (riderId: string) => `de:rider:${riderId}:last-history`,
 } as const;

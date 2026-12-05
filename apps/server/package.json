@@ -19,7 +19,8 @@
     "e2e:prepare": "tsx --env-file=../../.env.test src/entrypoints/e2e-prepare.ts",
     "e2e:api": "tsx --env-file=../../.env.test src/entrypoints/api.ts",
     "e2e:worker": "tsx --env-file=../../.env.test src/entrypoints/worker.ts",
-    "e2e:perf-riders": "tsx --env-file=../../.env.test src/entrypoints/e2e-perf-riders.ts"
+    "e2e:perf-riders": "tsx --env-file=../../.env.test src/entrypoints/e2e-perf-riders.ts",
+    "seed-eval": "tsx --env-file=../../.env src/entrypoints/seed-eval.ts"
   },
   "dependencies": {
     "@de/shared": "*",
@@ -30,6 +31,7 @@
     "helmet": "^8.1.0",
     "ioredis": "^5.6.0",
     "jose": "^6.0.0",
+    "openai": "^6.49.0",
     "pg": "^8.16.0",
     "pino": "^9.7.0",
     "prom-client": "^15.1.0",

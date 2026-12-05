@@ -267,6 +267,10 @@ Filled `actual_sec` when AT_PICKUP. Index `(model_version, created_at)` → onli
 | `(arrived_at) WHERE actual_sec IS NOT NULL` | `city_speed_60m` feature; online accuracy (`/ops/analytics/eta-accuracy`) |
 | `(order_id, rider_id) WHERE actual_sec IS NULL` | filling the actual at AT_PICKUP |
 
+### Migration 0006 — copilot (T33)
+Views (owner rights; `dispatch_copilot_ro` has SELECT on these only): `copilot_zones`, `copilot_riders` (id, first name, live/account status, last ping, zone from last sampled position, on_shift), `copilot_orders` (no drop point/address, customer first name only, note/reason truncated to 200, `ever_unassignable`), `copilot_offers`, `copilot_dispatch_decisions`, `copilot_pickup_etas`, `copilot_demand_forecast`.
+Tables (app pool only): `copilot_conversations (id, user_id, created_at)`, `copilot_messages (conversation_id, role, content, tool_calls, suggested_actions, prompt_version, model, outcome, input/output tokens, latency_ms, created_at)`; indexes `(user_id, created_at DESC)`, `(conversation_id, created_at)`, `(created_at)`.
+
 ## Change log
 | Date | Migration | Change |
 |---|---|---|
@@ -276,3 +280,4 @@ Filled `actual_sec` when AT_PICKUP. Index `(model_version, created_at)` → onli
 | 2026-11-30 | 0002_grants | dispatch_app DML grants + default privileges; roles created by infra/postgres/init/01-roles.sh |
 | 2026-12-05 | 0004_analytics_indexes | Analytics + ops order-list indexes (T27/T28) |
 | 2026-12-06 | 0005_eta_online | eta_predictions: distance_m, baseline_sec, arrived_at + indexes (T31) |
+| 2026-12-06 | 0006_copilot | copilot_* read-only views + grants, copilot_conversations/messages (T33) |

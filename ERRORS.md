@@ -18,6 +18,17 @@ Every bug found or fixed goes here (use `/fix-bug`). Newest at the top. An empty
 
 ## Entries
 
+### E017: Copilot zone-stats tool failed with "operator does not exist: timestamp with time zone >= interval"
+- Date: 2026-12-06 · Task: T33 · Area: copilot
+- Symptom: `get_zone_stats` threw on the eval world; found by the new integration test before commit.
+- Exact error: `error: operator does not exist: timestamp with time zone >= interval` from `$1 - make_interval(mins => $2)`.
+- Reproduction: `copilot.test.ts > eval world (AC5) > zone stats…`.
+- Hypotheses: 1) Postgres infers an untyped `$1` in `$1 - make_interval(…)` as `interval` (interval − interval), not `timestamptz` (confirmed: explicit casts fix it). 2) driver sends Date as text without type (true, but that is normal for `pg`; the cast is the fix).
+- Root cause: untyped bind parameters in arithmetic with intervals.
+- Fix: `$1::timestamptz` / `$2::int` casts in `copilot/tools/zones.ts` and `orders.ts` (same pattern in `list_late_orders`).
+- Regression test: `copilot.test.ts > eval world (AC5) > zone stats, rider summary, forecast and KPIs match the spec numbers` + AC6 scan (runs every tool).
+- Lesson: cast bind parameters whenever they meet `interval` arithmetic or `make_interval`; Postgres guesses the wrong type.
+
 ### E016: DEMO-1 e2e failed once: rider's real GPS pings rejected as TELEPORT
 - Date: 2026-12-06 · Task: T32 verification run · Area: web (rider app)
 - Symptom: `e2e: DEMO-1` failed at "Arrived at restaurant": the server said the rider was 713 m away while the app showed 1 m. It had passed 4 runs before.

@@ -1,6 +1,7 @@
 // Creates the REAL dependencies from settings (used by entrypoints). Tests use test/helpers/deps.ts instead.
 import { createLogger } from './config/logger.ts';
 import { loadSettings, type Settings } from './config/settings.ts';
+import { OpenAiCompatibleLlmClient } from './clients/llm/openai-compatible.ts';
 import { baselineMlClient } from './clients/ml/baseline-ml-client.ts';
 import { HttpMlClient } from './clients/ml/http-ml-client.ts';
 import { createPool } from './db/pool.ts';
@@ -42,6 +43,16 @@ export function createRealDeps(settings: Settings = loadSettings()): AppDeps {
     jobs,
     dispatchScheduler: createDispatchScheduler(jobs, () => engineFor(deps)),
     ml,
+    copilotDb: settings.databaseUrlCopilotRo ? createPool(settings.databaseUrlCopilotRo, 5) : null,
+    llm:
+      settings.copilotEnabled && settings.llmApiKey && settings.llmModel
+        ? new OpenAiCompatibleLlmClient({
+            baseUrl: settings.llmBaseUrl,
+            apiKey: settings.llmApiKey,
+            model: settings.llmModel,
+            timeoutMs: settings.llmTimeoutMs,
+          })
+        : null,
   };
   return deps;
 }
@@ -58,5 +69,5 @@ export function engineFor(deps: AppDeps): DispatchEngine {
 }
 
 export async function closeDeps(deps: AppDeps): Promise<void> {
-  await Promise.allSettled([deps.db.end(), deps.redis.quit()]);
+  await Promise.allSettled([deps.db.end(), deps.redis.quit(), deps.copilotDb?.end()]);
 }

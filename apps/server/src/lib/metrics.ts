@@ -15,6 +15,9 @@ export interface Metrics {
   socketEmits: Counter<'event'>;
   mlCallDuration: Histogram<'endpoint' | 'outcome'>;
   mlFallbacks: Counter<'endpoint' | 'reason'>;
+  copilotRequests: Counter<'outcome'>;
+  copilotLatency: Histogram;
+  copilotGroundingFailures: Counter;
 }
 
 export function createMetrics(collectDefaults = true): Metrics {
@@ -87,6 +90,23 @@ export function createMetrics(collectDefaults = true): Metrics {
       name: 'ml_fallback_total',
       help: 'Predictions answered by the heuristic instead of the ML service, by reason',
       labelNames: ['endpoint', 'reason'],
+      registers: [registry],
+    }),
+    copilotRequests: new Counter({
+      name: 'copilot_requests_total',
+      help: 'Copilot turns by outcome (ok, ungrounded, rate_limited, budget, unavailable, error) — LLM_COPILOT §4',
+      labelNames: ['outcome'],
+      registers: [registry],
+    }),
+    copilotLatency: new Histogram({
+      name: 'copilot_latency_seconds',
+      help: 'Copilot turn latency (all LLM and tool calls)',
+      buckets: [0.5, 1, 2, 4, 8, 15, 30],
+      registers: [registry],
+    }),
+    copilotGroundingFailures: new Counter({
+      name: 'copilot_grounding_failures_total',
+      help: 'Answers that contained ids/numbers not present in the tool results',
       registers: [registry],
     }),
   };
