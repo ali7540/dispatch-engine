@@ -186,7 +186,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 ## Phase 2: Dispatch engine, realtime, simulator
 
 ### T13: Dispatch domain (pure): candidates, scoring, timing, explanation
-- [ ] Done
+- [~] Code complete, awaiting verification run
 - **Depends on:** T08
 - **Read:** DISPATCH_ENGINE §3–6, §13–14 · dispatch-safety.md
 - **Build:** `domain/dispatch/{config,timing,candidates,scoring,strategies,explain}.ts`: filterCandidates, heuristic ETA, acceptance heuristic, NEAREST + SMART cost functions with term breakdown, tie-break, top-10 explanation record.
@@ -196,9 +196,10 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 Tie-break test (equal cost → lower gps age → lower id).
   - AC4 NEAREST ranks purely by distance (fixture).
   - AC5 Property-style test (seeded, 1,000 random worlds): output deterministic for same input; cost is finite; ranking is a permutation of candidates.
+- **Evidence:** `dispatch-scoring.test.ts` ran ✔ in build workspace (9 tests): eval-world Order A exact (201/400/405), term breakdown, INV-6, exclusion reasons incl. suspended (R1 #1), tie-break, 1,000 random worlds, acceptance estimates. Domain typechecks strict.
 
 ### T14: Redis Lua scripts and live-state rebuild
-- [ ] Done
+- [~] Code complete, awaiting verification run
 - **Depends on:** T12
 - **Read:** DISPATCH_ENGINE §2.3, §8–9 · ADR-0005 · backend.md (Redis)
 - **Build:** `reserve-rider.lua`, `release-rider.lua` (only if offer id matches), `confirm-rider.lua` (RESERVED→BUSY, active+1), `complete-task.lua` (active−1, BUSY→IDLE at 0); typed wrappers; `rebuildRiderState()` from Postgres.
@@ -207,21 +208,23 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC2 `lua > release with wrong offer id is a no-op`.
   - AC3 `lua > reservation key expires after TTL and rider becomes reservable`.
   - AC4 `rebuild > flushing Redis then rebuildRiderState restores status/active counts matching Postgres`.
+- **Evidence:** Lua scripts verified on Redis 7 in build workspace (reserve/release/confirm/complete, TTL self-heal, 50 parallel reserves → 1 OK). `rider-live-ops.test.ts` (INV-2, wrong-offer release no-op, TTL expiry, capacity, rebuild). Integration run pending.
 
 ### T15: Dispatch orchestration: trigger, search, offer, decision record
-- [ ] Done
+- [~] Code complete, awaiting verification run
 - **Depends on:** T10, T13, T14
 - **Read:** DISPATCH_ENGINE §3–5, §8 · ARCHITECTURE §2.1 · DB_SCHEMA offers, dispatch_decisions, dispatch_config
-- **Build:** `DispatchScheduler` real implementation (BullMQ `dispatch-trigger`, versioned job ids, reschedule on prep change); `DispatchService.startDispatch` (ACCEPTED→DISPATCHING, radius ladder GEOSEARCH, load hashes, score via domain, reserve, insert offer + decision + outbox in one tx, schedule `offer-expiry`); `dispatch_config` read with 10 s cache; socket emit via outbox consumer (stub until T18).
+- **Build:** `DispatchScheduler` real implementation (Redis delayed job `dispatch-trigger`, ADR-0013; reschedule on prep change replaces the job); `DispatchService.startDispatch` (ACCEPTED→DISPATCHING, radius ladder GEOSEARCH, load hashes, score via domain, reserve, insert offer + decision + outbox in one tx, schedule `offer-expiry`); `dispatch_config` read with 10 s cache; socket emit via outbox consumer (stub until T18).
 - **Acceptance criteria:**
   - AC1 `dispatch > order accepted with ready in 20 min triggers dispatch at dispatch_at (SMART) and immediately (NEAREST)` (fake clock / BullMQ delay asserted).
   - AC2 `invariant: INV-9` every offer has a decision row with weights, model versions and ≤ 10 candidates.
   - AC3 `invariant: INV-1` two concurrent startDispatch for the same order → one PENDING offer.
   - AC4 `dispatch > two orders racing for one idle rider → rider gets one offer, other order offers next rider` (DEMO-3).
   - AC5 Decision latency metric recorded; integration test asserts p95 < 150 ms for 1,000 riders in fixture (record value).
+- **Evidence:** `dispatch.test.ts > dispatch timing`, `> offers & decisions` (INV-9, INV-1, DEMO-3 race, p95 latency with 1,000 riders printed). Integration run pending.
 
 ### T16: Offer accept, decline, expiry, re-dispatch, UNASSIGNABLE
-- [ ] Done
+- [~] Code complete, awaiting verification run
 - **Depends on:** T15
 - **Read:** DISPATCH_ENGINE §2.2, §8 · API §6 offers · dispatch-safety INV-5
 - **Build:** `GET /rider/offers/current`, accept (idempotent, time check, tx offer+order, confirm Lua, outbox), decline (release, exclude, next), `offer-expiry` processor (no-op if not pending), attempts + radius ladder, UNASSIGNABLE + alert + auto-retry job, `POST /ops/orders/:id/retry-dispatch`.
@@ -231,9 +234,10 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 `offers > decline → next candidate offered and declined rider excluded`.
   - AC4 `offers > expiry job after accept is a no-op` and `> expiry releases rider` (DEMO-2).
   - AC5 `dispatch > 5 failed attempts → UNASSIGNABLE + alert + auto-retry scheduled`; ops retry works and is audited.
+- **Evidence:** `dispatch.test.ts > accept / decline / expiry` (INV-5 410 + idempotent replay + 404, 10 parallel accepts, decline→next, DEMO-2 expiry, UNASSIGNABLE+alert+auto-retry, audited ops retry, cancel withdraws offer). Integration run pending.
 
 ### T17: Rider task flow and staleness sweeper
-- [ ] Done
+- [~] Code complete, awaiting verification run
 - **Depends on:** T16
 - **Read:** DISPATCH_ENGINE §9, §11 · API §5 (arrived/picked-up/delivered), §6 tasks/earnings · dispatch-safety INV-7
 - **Build:** arrived-pickup, picked-up, delivered endpoints (geofence vs last fresh ping, food-ready check), `complete-task.lua` usage, payout/earnings, `GET /rider/tasks`; `rider-sweeper` job (stale → offline, cancel pending offer, re-dispatch unpicked orders, alerts); drift check job.
@@ -243,9 +247,10 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 `sweeper > PICKED_UP order with stale rider → alert only, no re-dispatch`.
   - AC4 `invariant: INV-3` full lifecycle test PLACED→DELIVERED leaves rider IDLE with active_orders 0 and exactly the expected event sequence.
   - AC5 Earnings endpoint returns integer paise totals matching fixtures.
+- **Evidence:** `delivery.test.ts` (INV-7 geofence/food-ready/stale GPS, INV-3 full lifecycle event sequence, ownership 404, tasks, earnings, sweeper DEMO-5 + PICKED_UP alert-only, regressions E002/E003). Integration run pending.
 
 ### T18: Socket.IO gateway
-- [ ] Done
+- [~] Code complete, awaiting verification run
 - **Depends on:** T16, T12
 - **Read:** API §10 · ARCHITECTURE §2.2 · security.md (Socket.IO, Privacy)
 - **Build:** `realtime/` server with Redis adapter, handshake auth, auto rooms, `order:subscribe` with ownership check, `ops:viewport`, consumers that emit `order:status`, `restaurant:new-order`, `rider:offer`, `rider:offer-cancelled`, throttled `order:rider-location` (only ASSIGNED..PICKED_UP), 1/s `ops:riders-snapshot` per viewport.
@@ -255,7 +260,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 `socket > customer receives rider location only while ASSIGNED..PICKED_UP` (privacy).
   - AC4 `socket > rider receives rider:offer within 500 ms of offer creation` (test with real outbox → stream → emit path).
   - AC5 `socket > ops snapshot contains only riders inside viewport and ≤ 1 emit/s`.
-
+- **Evidence:** `realtime.test.ts` (handshake auth, subscribe ownership, offer via outbox→stream→socket, location privacy window, ops viewport filter, non-ops viewport 403). Integration run pending.
 
 ### T19: Simulator world model and offline engine
 - [ ] Done

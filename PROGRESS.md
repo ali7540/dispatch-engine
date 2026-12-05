@@ -4,7 +4,7 @@
 
 ## Current state
 **Phase 1 is done and verified** (2026-12-05): `make check` is green on the human's Mac (lint, typecheck, 6 shared + 116 server tests). R1 review is in `reports/REVIEW_T01-T12.md`.
-**Phase 2 (T13–T22) is in progress.** It's delivered in two drops: Drop A = T13–T18 (dispatch core, offers, rider tasks, sockets); Drop B = T19–T22 (simulator).
+**Phase 2 Drop A (T13–T18) is code-complete**: dispatch domain, Lua reservations, delayed jobs (ADR-0013), engine with offers/accept/decline/expiry/UNASSIGNABLE, rider task flow + sweeper, Socket.IO gateway + notifier. In the build workspace: 60 unit tests pass and all Lua scripts were checked on Redis 7. **Next:** 👤 `npm install && make check` (new packages: socket.io, @socket.io/redis-adapter, socket.io-client). Then Drop B (T19–T22, simulator).
 Working mode: the agent writes code in its cloud workspace and runs the pure unit tests plus Lua/SQL checks locally. The human runs `npm install && make check` on the Mac (Docker). The agent can run lint and typecheck directly in the project folder.
 
 ## Environment facts
@@ -38,8 +38,9 @@ Working mode: the agent writes code in its cloud workspace and runs the pure uni
 - Q2 (T05): Create a GitHub repo (public recommended) and push, so CI runs. Commit `package-lock.json` first.
 
 ## Follow-ups
-- F1: Replace the no-op `DispatchScheduler` with the BullMQ implementation (T15).
+- F1: done in T15 (Redis delayed jobs, ADR-0013).
 - F2: Store the idempotent response inside the same transaction as the order (K3).
+- F4: Socket payload Zod schemas in packages/shared/src/events.ts (validated by the web client in T23).
 - F3: Add an authorization-matrix test generated from the router table (T36), extending the 4-route sample in auth.test.ts.
 
 ## Dependencies added
@@ -55,6 +56,8 @@ Working mode: the agent writes code in its cloud workspace and runs the pure uni
 | 2026-11-30 | prom-client ^15 | server | Prometheus metrics | OpenTelemetry (heavier; maybe later) |
 | 2026-11-30 | vitest ^4.1, supertest ^7, tsx ^4.20, @vitest/coverage-v8 | dev | Tests, HTTP tests, TS runtime, coverage | jest (slower ESM support) |
 | 2026-11-30 | eslint ^9, typescript-eslint ^8, prettier ^3, globals, concurrently | root dev | Lint/format, run api+worker together | — |
+| 2026-12-05 | socket.io ^4.8, @socket.io/redis-adapter ^8.3 (+ socket.io-client dev) | server | Realtime push (T18); Redis adapter for multiple API instances | ws (no rooms/acks), SSE (one-way) |
+| 2026-12-05 | *(none)* instead of BullMQ | server | Own Redis delayed-job scheduler, ADR-0013 | bullmq |
 | 2026-11-30 | *(none)* for argon2 / uuid | server | Built-in `crypto.argon2` (Node ≥ 24.7) and a 20-line UUID v7 in lib/ids.ts | argon2, uuid packages |
 
 ## Metrics history
@@ -63,6 +66,7 @@ Working mode: the agent writes code in its cloud workspace and runs the pure uni
 | | | | | | |
 
 ## Log
+- 2026-12-05: Phase 2 Drop A (T13–T18) written. Decisions: own delayed-job scheduler (ADR-0013); dispatch engine owns offer lifecycle; notifier runs in API process; rider hash gains `idle_since` for fairness. R1 findings 1 and 3 addressed (suspended riders excluded; E002/E003 regression tests).
 - 2026-12-05: Phase 1 verified green; T01–T12 ticked; R1 review written (no High findings). Starting Phase 2 Drop A.
 - 2026-12-05: First run on the human's Mac: `npm install` OK (353 pkgs, 0 vulns), docker started. Prettier reformatted 43 files; fixed 1 tsc + 1 eslint error (E004). Lint and typecheck verified clean by the agent via the device shell. Tests pending (need Docker on the Mac). Follow-ups: prom-client deprecated → @prometheus-io/client; ESLint 9 out of support → ESLint 10.
 - 2026-11-30: Phase 1 build (T01–T12): monorepo, Docker infra, server skeleton, shared contracts, migrations and seed, CI, auth, restaurants, orders with idempotency, restaurant lifecycle, outbox relay and stream consumers, rider shifts and location ingest. Decisions: plain `pg` instead of Kysely (ADR-0012); 4-phase plan; built-in argon2. Bugs found and fixed while building: E001–E003. Verification: see Current state. Commits are one per task, reconstructed in task order at the end of the session, so intermediate commits may not build on their own.
