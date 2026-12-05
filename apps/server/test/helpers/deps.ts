@@ -63,7 +63,10 @@ export interface TestContext {
  * @param opts.realDispatch use the real dispatch scheduler/engine (Phase 2 tests). Default: a recording
  *   scheduler, so order-lifecycle tests can assert what would be scheduled without dispatching.
  */
-export async function createTestContext(overrides: Partial<AppDeps> = {}, opts: { realDispatch?: boolean } = {}): Promise<TestContext> {
+export async function createTestContext(
+  overrides: Partial<AppDeps> = {},
+  opts: { realDispatch?: boolean } = {},
+): Promise<TestContext> {
   const settings: Settings = loadSettings(process.env); // vitest injects .env.test
   const clock = new FixedClock(TEST_NOW);
   const scheduler = new RecordingDispatchScheduler();

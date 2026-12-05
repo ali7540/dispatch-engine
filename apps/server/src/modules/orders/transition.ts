@@ -39,7 +39,10 @@ export async function applyOrderTransition(
   });
   if (!t.ok) {
     const e = t.error;
-    const geofence = e.reason === 'OUTSIDE_PICKUP_GEOFENCE' || e.reason === 'OUTSIDE_DROP_GEOFENCE' || e.reason === 'NO_FRESH_LOCATION';
+    const geofence =
+      e.reason === 'OUTSIDE_PICKUP_GEOFENCE' ||
+      e.reason === 'OUTSIDE_DROP_GEOFENCE' ||
+      e.reason === 'NO_FRESH_LOCATION';
     throw new AppError(geofence ? 'GEOFENCE_VIOLATION' : 'INVALID_TRANSITION', e.message, {
       from: e.from,
       action: e.action,

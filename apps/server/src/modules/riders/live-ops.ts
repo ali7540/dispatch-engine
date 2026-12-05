@@ -16,7 +16,13 @@ const COMPLETE = loadLua('complete-task');
 export type ReserveResult = 'OK' | 'NO_STATE' | 'OFFLINE' | 'PENDING_OFFER' | 'AT_CAPACITY' | 'STALE_GPS';
 
 /** Reserve the rider for `offerId`. The reservation key lives offer TTL + 5 s (crashed worker can't block a rider). */
-export async function reserveRider(redis: Redis, riderId: string, offerId: string, offerTtlSec: number, nowMs: number): Promise<ReserveResult> {
+export async function reserveRider(
+  redis: Redis,
+  riderId: string,
+  offerId: string,
+  offerTtlSec: number,
+  nowMs: number,
+): Promise<ReserveResult> {
   const [ok, reason] = (await redis.eval(
     RESERVE,
     2,

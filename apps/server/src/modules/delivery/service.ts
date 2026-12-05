@@ -34,7 +34,11 @@ export function createDeliveryService(deps: AppDeps) {
       const order = await assignedOrder(riderId, orderId);
       const now = clock.now();
       const live = await getRiderLive(redis, riderId);
-      const fresh = live?.lat != null && live.lng != null && live.lastPingAt != null && now.getTime() - live.lastPingAt <= GPS_STALE_SEC * 1000;
+      const fresh =
+        live?.lat != null &&
+        live.lng != null &&
+        live.lastPingAt != null &&
+        now.getTime() - live.lastPingAt <= GPS_STALE_SEC * 1000;
       const here = fresh ? { lat: live!.lat!, lng: live!.lng! } : null;
       await withTx(db, (tx) =>
         applyOrderTransition(tx, order, action, {
@@ -44,7 +48,9 @@ export function createDeliveryService(deps: AppDeps) {
           now,
           patch: { [TIMESTAMP[action]]: now },
           payload: { riderId },
-          ...(here ? { distanceToPickupM: haversineM(here, order.pickup), distanceToDropM: haversineM(here, order.drop) } : {}),
+          ...(here
+            ? { distanceToPickupM: haversineM(here, order.pickup), distanceToDropM: haversineM(here, order.drop) }
+            : {}),
         }),
       );
       if (action === 'delivered') await completeTask(redis, riderId, now.getTime());

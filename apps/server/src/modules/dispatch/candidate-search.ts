@@ -11,12 +11,34 @@ import { keys } from '../../redis/keys.ts';
 import { riderMeta } from './repo.ts';
 
 /** Rider ids within `radiusM` of `center`, nearest first. */
-export async function geoSearch(redis: Redis, center: LatLng, radiusM: number, count = MAX_CANDIDATES_PER_RADIUS): Promise<string[]> {
-  return (await redis.call('GEOSEARCH', keys.ridersGeo(), 'FROMLONLAT', center.lng, center.lat, 'BYRADIUS', radiusM, 'm', 'ASC', 'COUNT', count)) as string[];
+export async function geoSearch(
+  redis: Redis,
+  center: LatLng,
+  radiusM: number,
+  count = MAX_CANDIDATES_PER_RADIUS,
+): Promise<string[]> {
+  return (await redis.call(
+    'GEOSEARCH',
+    keys.ridersGeo(),
+    'FROMLONLAT',
+    center.lng,
+    center.lat,
+    'BYRADIUS',
+    radiusM,
+    'm',
+    'ASC',
+    'COUNT',
+    count,
+  )) as string[];
 }
 
 /** Loads live hashes + Postgres meta for the given riders. Riders without live state are skipped. */
-export async function loadCandidates(db: Pool, redis: Redis, riderIds: string[], nowMs: number): Promise<RiderCandidate[]> {
+export async function loadCandidates(
+  db: Pool,
+  redis: Redis,
+  riderIds: string[],
+  nowMs: number,
+): Promise<RiderCandidate[]> {
   if (riderIds.length === 0) return [];
   const pipe = redis.pipeline();
   for (const id of riderIds) pipe.hgetall(keys.rider(id));

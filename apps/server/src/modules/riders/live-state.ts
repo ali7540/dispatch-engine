@@ -37,7 +37,13 @@ export async function getRiderLive(redis: Redis, riderId: string): Promise<Rider
   };
 }
 
-export async function setOnShift(redis: Redis, riderId: string, shiftId: string, maxBatch: number, nowMs: number): Promise<void> {
+export async function setOnShift(
+  redis: Redis,
+  riderId: string,
+  shiftId: string,
+  maxBatch: number,
+  nowMs: number,
+): Promise<void> {
   await redis
     .multi()
     .hset(keys.rider(riderId), {

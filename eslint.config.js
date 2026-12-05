@@ -43,7 +43,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/simulator/**/*.ts', '**/scripts/**/*.ts', 'apps/server/src/entrypoints/**/*.ts'],
+    files: ['apps/simulator/**/*.ts', '**/scripts/**/*.ts', 'apps/server/src/entrypoints/**/*.ts', '**/test/**/*.ts'],
     rules: { 'no-console': 'off' },
   },
 );

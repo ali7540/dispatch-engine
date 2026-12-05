@@ -32,7 +32,12 @@ export const rooms = {
 };
 
 const Viewport = z.strictObject({
-  bbox: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90), z.number().min(-180).max(180), z.number().min(-90).max(90)]),
+  bbox: z.tuple([
+    z.number().min(-180).max(180),
+    z.number().min(-90).max(90),
+    z.number().min(-180).max(180),
+    z.number().min(-90).max(90),
+  ]),
 });
 const SubscribeOrder = z.strictObject({ orderId: Uuid });
 

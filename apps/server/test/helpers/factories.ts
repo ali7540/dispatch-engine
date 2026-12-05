@@ -120,11 +120,19 @@ export function orderBody(r: TestRestaurant, over: Record<string, unknown> = {})
 // ---------- Phase 2 helpers ----------
 
 /** A rider on shift at `at`, with a fresh GPS ping (now − 1 s). Writes the same Redis state the API would. */
-export async function makeOnlineRider(t: TestContext, at: LatLng, opts: { idleMinutes?: number } = {}): Promise<TestUser> {
+export async function makeOnlineRider(
+  t: TestContext,
+  at: LatLng,
+  opts: { idleMinutes?: number } = {},
+): Promise<TestUser> {
   const rider = await makeUser(t, 'rider');
   const now = t.clock.now().getTime();
   const shiftId = uuidv7();
-  await t.deps.db.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, $3)`, [shiftId, rider.id, new Date(now)]);
+  await t.deps.db.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, $3)`, [
+    shiftId,
+    rider.id,
+    new Date(now),
+  ]);
   await t.deps.db.query(`UPDATE riders SET live_status = 'IDLE' WHERE id = $1`, [rider.id]);
   await setOnShift(t.deps.redis, rider.id, shiftId, 2, now - (opts.idleMinutes ?? 0) * 60_000);
   await writePing(t.deps.redis, rider.id, { lat: at.lat, lng: at.lng, accuracyM: 10, recordedAtMs: now - 1000 });
@@ -133,11 +141,20 @@ export async function makeOnlineRider(t: TestContext, at: LatLng, opts: { idleMi
 
 /** Move a rider (fresh ping at the current clock time). */
 export async function moveRider(t: TestContext, riderId: string, at: LatLng): Promise<void> {
-  await writePing(t.deps.redis, riderId, { lat: at.lat, lng: at.lng, accuracyM: 10, recordedAtMs: t.clock.now().getTime() });
+  await writePing(t.deps.redis, riderId, {
+    lat: at.lat,
+    lng: at.lng,
+    accuracyM: 10,
+    recordedAtMs: t.clock.now().getTime(),
+  });
 }
 
 /** Customer places an order and the restaurant accepts it; returns ids and the dispatch time. */
-export async function acceptedOrder(t: TestContext, r: TestRestaurant, prepSec = 1200): Promise<{ orderId: string; customer: TestUser; dispatchAt: Date }> {
+export async function acceptedOrder(
+  t: TestContext,
+  r: TestRestaurant,
+  prepSec = 1200,
+): Promise<{ orderId: string; customer: TestUser; dispatchAt: Date }> {
   const customer = await makeUser(t, 'customer');
   const placed = await request(t.app)
     .post('/api/v1/orders')

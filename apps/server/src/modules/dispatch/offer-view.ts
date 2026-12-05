@@ -16,7 +16,10 @@ export async function offerView(db: Pool, redis: Redis, offer: repo.OfferRow): P
     id: offer.id,
     orderId: offer.orderId,
     restaurant: { name: order.restaurantName, location: order.pickup },
-    dropArea: { zoneName: order.dropZoneName, approxDistanceM: Math.round(haversineM(order.pickup, order.drop) / 100) * 100 },
+    dropArea: {
+      zoneName: order.dropZoneName,
+      approxDistanceM: Math.round(haversineM(order.pickup, order.drop) / 100) * 100,
+    },
     pickupDistanceM: here ? Math.round(haversineM(here, order.pickup)) : null,
     payoutPaise: offer.payoutPaise,
     isBatch: offer.isBatch,

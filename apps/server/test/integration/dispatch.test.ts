@@ -9,7 +9,16 @@ import { uuidv7 } from '../../src/lib/ids.ts';
 import { keys } from '../../src/redis/keys.ts';
 import * as dispatchRepo from '../../src/modules/dispatch/repo.ts';
 import { createTestContext, type TestContext } from '../helpers/deps.ts';
-import { MG_ROAD, acceptedOrder, makeOnlineRider, makeRestaurant, makeUser, moveRider, north, type TestUser } from '../helpers/factories.ts';
+import {
+  MG_ROAD,
+  acceptedOrder,
+  makeOnlineRider,
+  makeRestaurant,
+  makeUser,
+  moveRider,
+  north,
+  type TestUser,
+} from '../helpers/factories.ts';
 
 let t: TestContext;
 beforeAll(async () => {
@@ -21,8 +30,13 @@ afterAll(() => t.close());
 const api = (p: string) => `/api/v1${p}`;
 const pending = (orderId: string) => dispatchRepo.pendingOfferForOrder(t.deps.db, orderId);
 const accept = (rider: TestUser, offerId: string, key = uuidv7()) =>
-  request(t.app).post(api(`/rider/offers/${offerId}/accept`)).set('authorization', `Bearer ${rider.token}`).set('idempotency-key', key).send({});
-const orderStatus = async (id: string) => (await t.deps.db.query(`SELECT status FROM orders WHERE id = $1`, [id])).rows[0].status as string;
+  request(t.app)
+    .post(api(`/rider/offers/${offerId}/accept`))
+    .set('authorization', `Bearer ${rider.token}`)
+    .set('idempotency-key', key)
+    .send({});
+const orderStatus = async (id: string) =>
+  (await t.deps.db.query(`SELECT status FROM orders WHERE id = $1`, [id])).rows[0].status as string;
 
 /** Jump to `at`, refresh every rider's GPS (so nobody is stale), run due jobs. */
 async function runAt(at: Date, riders: { id: string; at: { lat: number; lng: number } }[] = []) {
@@ -37,7 +51,9 @@ describe('dispatch timing (T15 AC1)', () => {
     const rider = await makeOnlineRider(t, north(MG_ROAD, 800));
     const { orderId, dispatchAt } = await acceptedOrder(t, r, 1200);
     expect(dispatchAt.toISOString()).toBe('2026-12-01T12:11:00.000Z');
-    expect((await t.deps.jobs.isScheduled(jobIds.dispatchTrigger(orderId)))?.toISOString()).toBe('2026-12-01T12:11:00.000Z');
+    expect((await t.deps.jobs.isScheduled(jobIds.dispatchTrigger(orderId)))?.toISOString()).toBe(
+      '2026-12-01T12:11:00.000Z',
+    );
 
     await runAt(new Date('2026-12-01T12:10:59Z'), [{ id: rider.id, at: north(MG_ROAD, 800) }]);
     expect(await orderStatus(orderId)).toBe('ACCEPTED');
@@ -60,12 +76,22 @@ describe('dispatch timing (T15 AC1)', () => {
 describe('offers & decisions (T15)', () => {
   it('invariant: INV-9 every offer has a decision with weights, model versions and ≤ 10 candidates', async () => {
     const r = await makeRestaurant(t);
-    const riders = await Promise.all(Array.from({ length: 12 }, (_, i) => makeOnlineRider(t, north(MG_ROAD, 200 + i * 100))));
+    const riders = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => makeOnlineRider(t, north(MG_ROAD, 200 + i * 100))),
+    );
     const { orderId, dispatchAt } = await acceptedOrder(t, r);
-    await runAt(dispatchAt, riders.map((x, i) => ({ id: x.id, at: north(MG_ROAD, 200 + i * 100) })));
+    await runAt(
+      dispatchAt,
+      riders.map((x, i) => ({ id: x.id, at: north(MG_ROAD, 200 + i * 100) })),
+    );
     const offer = (await pending(orderId))!;
     const [d] = await dispatchRepo.decisionsForOrder(t.deps.db, orderId);
-    expect(d).toMatchObject({ outcome: 'OFFERED', strategy: 'SMART', chosenRiderId: offer.riderId, modelVersions: { eta: 'heuristic' } });
+    expect(d).toMatchObject({
+      outcome: 'OFFERED',
+      strategy: 'SMART',
+      chosenRiderId: offer.riderId,
+      modelVersions: { eta: 'heuristic' },
+    });
     expect(d!.weights.acc).toBe(300);
     expect(d!.candidates.length).toBeLessThanOrEqual(10);
     expect(d!.candidates[0]!.riderId).toBe(offer.riderId);
@@ -83,7 +109,10 @@ describe('offers & decisions (T15)', () => {
     await t.deps.db.query(`UPDATE orders SET status = 'DISPATCHING' WHERE id = $1`, [orderId]);
     const engine = engineFor(t.deps);
     await Promise.all([engine.attempt(orderId), engine.attempt(orderId), engine.attempt(orderId)]);
-    const { rows } = await t.deps.db.query(`SELECT count(*)::int AS n FROM offers WHERE order_id = $1 AND status = 'PENDING'`, [orderId]);
+    const { rows } = await t.deps.db.query(
+      `SELECT count(*)::int AS n FROM offers WHERE order_id = $1 AND status = 'PENDING'`,
+      [orderId],
+    );
     expect(rows[0].n).toBe(1);
     // whoever lost must have been released in Redis
     const statuses = await Promise.all([a.id, b.id].map((id) => t.deps.redis.hget(keys.rider(id), 'status')));
@@ -100,7 +129,8 @@ describe('offers & decisions (T15)', () => {
     t.clock.set(o1.dispatchAt);
     await moveRider(t, star.id, north(MG_ROAD, 100));
     await moveRider(t, backup.id, north(MG_ROAD, 1500));
-    for (const id of [o1.orderId, o2.orderId]) await t.deps.db.query(`UPDATE orders SET status = 'DISPATCHING' WHERE id = $1`, [id]);
+    for (const id of [o1.orderId, o2.orderId])
+      await t.deps.db.query(`UPDATE orders SET status = 'DISPATCHING' WHERE id = $1`, [id]);
     const engine = engineFor(t.deps);
     await Promise.all([engine.attempt(o1.orderId), engine.attempt(o2.orderId)]);
     const offered = [(await pending(o1.orderId))?.riderId, (await pending(o2.orderId))?.riderId].sort();
@@ -111,14 +141,33 @@ describe('offers & decisions (T15)', () => {
     const r = await makeRestaurant(t);
     const { insertMany } = await import('../../src/db/bulk.ts');
     const ids = Array.from({ length: 1000 }, () => uuidv7());
-    await insertMany(t.deps.db, 'users', ['id', 'email', 'password_hash', 'role', 'name'], ids.map((id, i) => [id, `bulk${i}@t.local`, 'x', 'rider', 'Bulk']));
-    await insertMany(t.deps.db, 'riders', ['id', 'vehicle'], ids.map((id) => [id, 'BIKE']));
+    await insertMany(
+      t.deps.db,
+      'users',
+      ['id', 'email', 'password_hash', 'role', 'name'],
+      ids.map((id, i) => [id, `bulk${i}@t.local`, 'x', 'rider', 'Bulk']),
+    );
+    await insertMany(
+      t.deps.db,
+      'riders',
+      ['id', 'vehicle'],
+      ids.map((id) => [id, 'BIKE']),
+    );
     const now = t.clock.now().getTime();
     const pipe = t.deps.redis.pipeline();
     ids.forEach((id, i) => {
       const p = north(MG_ROAD, (i % 50) * 40);
       pipe.geoadd(keys.ridersGeo(), p.lng + (i % 7) * 0.0003, p.lat, id);
-      pipe.hset(keys.rider(id), { status: 'IDLE', lat: p.lat, lng: p.lng, last_ping_at: now, active_orders: 0, max_batch: 2, pending_offer_id: '', idle_since: now });
+      pipe.hset(keys.rider(id), {
+        status: 'IDLE',
+        lat: p.lat,
+        lng: p.lng,
+        last_ping_at: now,
+        active_orders: 0,
+        max_batch: 2,
+        pending_offer_id: '',
+        idle_since: now,
+      });
     });
     await pipe.exec();
     const engine = engineFor(t.deps);
@@ -183,7 +232,10 @@ describe('accept / decline / expiry (T16)', () => {
 
   it('decline → rider released and excluded, next candidate offered', async () => {
     const s = await offered();
-    const res = await request(t.app).post(api(`/rider/offers/${s.offer.id}/decline`)).set('authorization', `Bearer ${s.winner.token}`).send({ reason: 'TOO_FAR' });
+    const res = await request(t.app)
+      .post(api(`/rider/offers/${s.offer.id}/decline`))
+      .set('authorization', `Bearer ${s.winner.token}`)
+      .send({ reason: 'TOO_FAR' });
     expect(res.status).toBe(204);
     expect(await t.deps.redis.hget(keys.rider(s.winner.id), 'status')).toBe('IDLE');
     await t.runJobs();
@@ -216,7 +268,10 @@ describe('accept / decline / expiry (T16)', () => {
     expect(await t.deps.jobs.isScheduled(jobIds.dispatchAttempt(orderId))).not.toBeNull();
 
     const ops = await makeUser(t, 'ops');
-    const res = await request(t.app).post(api(`/ops/orders/${orderId}/retry-dispatch`)).set('authorization', `Bearer ${ops.token}`).send({ reason: 'riders back online' });
+    const res = await request(t.app)
+      .post(api(`/ops/orders/${orderId}/retry-dispatch`))
+      .set('authorization', `Bearer ${ops.token}`)
+      .send({ reason: 'riders back online' });
     expect(res.status).toBe(202);
     expect(await orderStatus(orderId)).toBe('DISPATCHING');
     const audit = await t.deps.db.query(`SELECT action, reason FROM audit_log WHERE target_id = $1`, [orderId]);
@@ -225,7 +280,10 @@ describe('accept / decline / expiry (T16)', () => {
 
   it('cancelling a DISPATCHING order withdraws the pending offer and frees the rider', async () => {
     const s = await offered();
-    const res = await request(t.app).post(api(`/orders/${s.orderId}/cancel`)).set('authorization', `Bearer ${s.r.owner.token}`).send({ reason: 'out of stock' });
+    const res = await request(t.app)
+      .post(api(`/orders/${s.orderId}/cancel`))
+      .set('authorization', `Bearer ${s.r.owner.token}`)
+      .send({ reason: 'out of stock' });
     expect(res.status).toBe(200);
     expect((await dispatchRepo.findOffer(t.deps.db, s.offer.id))!.status).toBe('CANCELLED');
     expect(await t.deps.redis.hget(keys.rider(s.winner.id), 'status')).toBe('IDLE');

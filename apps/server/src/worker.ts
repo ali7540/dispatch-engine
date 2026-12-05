@@ -38,7 +38,13 @@ export function buildWorker(deps: AppDeps): Worker {
     startRelayLoop(deps),
     startConsumer(
       deps.redis,
-      { name: 'history-sampler', stream: keys.stream('locations'), consumerId, handler: historySamplerHandler(deps), maxAttempts: 3 },
+      {
+        name: 'history-sampler',
+        stream: keys.stream('locations'),
+        consumerId,
+        handler: historySamplerHandler(deps),
+        maxAttempts: 3,
+      },
       deps.logger,
       deps.metrics,
     ),

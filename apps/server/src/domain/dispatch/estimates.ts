@@ -28,7 +28,8 @@ export function acceptanceProbability(input: {
 }): number {
   let base: number;
   if (input.rate7d === null) base = PRIOR_RATE;
-  else if (input.offers7d === undefined) base = input.rate7d; // already smoothed upstream
+  else if (input.offers7d === undefined)
+    base = input.rate7d; // already smoothed upstream
   else base = (input.rate7d * input.offers7d + PRIOR_RATE * PRIOR_WEIGHT) / (input.offers7d + PRIOR_WEIGHT);
   const distanceFactor = Math.exp(-Math.max(0, input.pickupKm - 2) / 4);
   const payoutFactor = Math.min(1.1, input.payoutPaise / (input.medianPayoutPaise ?? input.payoutPaise));

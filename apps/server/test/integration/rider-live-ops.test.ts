@@ -1,6 +1,12 @@
 // T14: Lua-backed rider reservation (INV-2) and Postgres → Redis rebuild.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { completeTask, confirmRider, rebuildRiderState, releaseRider, reserveRider } from '../../src/modules/riders/live-ops.ts';
+import {
+  completeTask,
+  confirmRider,
+  rebuildRiderState,
+  releaseRider,
+  reserveRider,
+} from '../../src/modules/riders/live-ops.ts';
 import { setOnShift } from '../../src/modules/riders/live-state.ts';
 import { uuidv7 } from '../../src/lib/ids.ts';
 import { keys } from '../../src/redis/keys.ts';
@@ -26,7 +32,9 @@ async function idleRider(): Promise<string> {
 describe('rider reservation (Lua)', () => {
   it('invariant: INV-2 50 parallel reserve calls for one IDLE rider → exactly 1 success', async () => {
     const riderId = await idleRider();
-    const results = await Promise.all(Array.from({ length: 50 }, (_, i) => reserveRider(t.deps.redis, riderId, `offer-${i}`, 20, now())));
+    const results = await Promise.all(
+      Array.from({ length: 50 }, (_, i) => reserveRider(t.deps.redis, riderId, `offer-${i}`, 20, now())),
+    );
     expect(results.filter((r) => r === 'OK')).toHaveLength(1);
     expect(await t.deps.redis.hget(keys.rider(riderId), 'status')).toBe('RESERVED');
   });
@@ -69,7 +77,10 @@ describe('rebuildRiderState', () => {
   it('flushing Redis then rebuilding restores status and shift from Postgres', async () => {
     const r = await makeUser(t, 'rider');
     const shiftId = uuidv7();
-    await t.deps.db.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, now())`, [shiftId, r.id]);
+    await t.deps.db.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, now())`, [
+      shiftId,
+      r.id,
+    ]);
     await t.deps.db.query(`UPDATE riders SET live_status = 'IDLE' WHERE id = $1`, [r.id]);
     await t.deps.redis.flushdb();
     expect(await rebuildRiderState(t.deps.db, t.deps.redis, now())).toBe(1);

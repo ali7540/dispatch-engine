@@ -52,6 +52,11 @@ export const RiderTask = z.object({
 export type RiderTask = z.infer<typeof RiderTask>;
 
 export const EarningsQuery = z.strictObject({ date: z.iso.date().optional() });
-export const Earnings = z.object({ date: z.string(), deliveries: z.number().int(), payoutPaise: Paise, onlineSec: z.number().int() });
+export const Earnings = z.object({
+  date: z.string(),
+  deliveries: z.number().int(),
+  payoutPaise: Paise,
+  onlineSec: z.number().int(),
+});
 
 export const RetryDispatchRequest = z.strictObject({ reason: z.string().trim().min(1).max(200) });

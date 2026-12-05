@@ -41,9 +41,21 @@ export interface DispatchOrder {
 }
 
 type RawOrder = {
-  id: string; status: OrderStatus; version: number; food_ready_at: Date | null; pickup_lat: number; pickup_lng: number;
-  drop_lat: number; drop_lng: number; ready_at: Date; dispatch_attempts: number; auto_retries: number;
-  excluded_rider_ids: string[]; assigned_rider_id: string | null; restaurant_name: string; drop_zone_name: string;
+  id: string;
+  status: OrderStatus;
+  version: number;
+  food_ready_at: Date | null;
+  pickup_lat: number;
+  pickup_lng: number;
+  drop_lat: number;
+  drop_lng: number;
+  ready_at: Date;
+  dispatch_attempts: number;
+  auto_retries: number;
+  excluded_rider_ids: string[];
+  assigned_rider_id: string | null;
+  restaurant_name: string;
+  drop_zone_name: string;
 };
 
 export async function findDispatchOrder(db: Queryable, id: string): Promise<DispatchOrder | null> {
@@ -86,12 +98,19 @@ export async function excludeRider(tx: Queryable, orderId: string, riderId: stri
 
 /** Increments dispatch_attempts and returns the new attempt number. */
 export async function bumpAttempts(tx: Queryable, orderId: string): Promise<number> {
-  const r = await one<{ n: number }>(tx, `UPDATE orders SET dispatch_attempts = dispatch_attempts + 1 WHERE id = $1 RETURNING dispatch_attempts AS n`, [orderId]);
+  const r = await one<{ n: number }>(
+    tx,
+    `UPDATE orders SET dispatch_attempts = dispatch_attempts + 1 WHERE id = $1 RETURNING dispatch_attempts AS n`,
+    [orderId],
+  );
   return r!.n;
 }
 
 // ---------- riders (meta for candidates) ----------
-export async function riderMeta(db: Queryable, ids: string[]): Promise<Map<string, { accountStatus: RiderAccountStatus; acceptanceRate7d: number | null }>> {
+export async function riderMeta(
+  db: Queryable,
+  ids: string[],
+): Promise<Map<string, { accountStatus: RiderAccountStatus; acceptanceRate7d: number | null }>> {
   if (ids.length === 0) return new Map();
   const rows = await many<{ id: string; account_status: RiderAccountStatus; acceptance_rate_7d: number | null }>(
     db,
@@ -124,8 +143,22 @@ export async function insertDecision(tx: Queryable, d: NewDecision): Promise<str
     `INSERT INTO dispatch_decisions (id, order_id, attempt_no, strategy, config_version, decided_at, latency_ms, radius_m,
        candidates_considered, chosen_rider_id, outcome, weights, model_versions, candidates)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-    [id, d.orderId, d.attemptNo, d.strategy, d.configVersion, d.decidedAt, d.latencyMs, d.radiusM, d.candidatesConsidered,
-      d.chosenRiderId, d.outcome, JSON.stringify(d.weights), JSON.stringify(d.modelVersions), JSON.stringify(d.candidates)],
+    [
+      id,
+      d.orderId,
+      d.attemptNo,
+      d.strategy,
+      d.configVersion,
+      d.decidedAt,
+      d.latencyMs,
+      d.radiusM,
+      d.candidatesConsidered,
+      d.chosenRiderId,
+      d.outcome,
+      JSON.stringify(d.weights),
+      JSON.stringify(d.modelVersions),
+      JSON.stringify(d.candidates),
+    ],
   );
   return id;
 }
@@ -137,9 +170,20 @@ export interface DecisionRow extends Omit<NewDecision, 'candidates'> {
 
 export async function decisionsForOrder(db: Queryable, orderId: string): Promise<DecisionRow[]> {
   const rows = await many<{
-    id: string; order_id: string; attempt_no: number; strategy: DispatchStrategy; config_version: number; decided_at: Date;
-    latency_ms: number; radius_m: number; candidates_considered: number; chosen_rider_id: string | null;
-    outcome: NewDecision['outcome']; weights: Weights; model_versions: Record<string, string>; candidates: CandidateRecord[];
+    id: string;
+    order_id: string;
+    attempt_no: number;
+    strategy: DispatchStrategy;
+    config_version: number;
+    decided_at: Date;
+    latency_ms: number;
+    radius_m: number;
+    candidates_considered: number;
+    chosen_rider_id: string | null;
+    outcome: NewDecision['outcome'];
+    weights: Weights;
+    model_versions: Record<string, string>;
+    candidates: CandidateRecord[];
   }>(db, `SELECT * FROM dispatch_decisions WHERE order_id = $1 ORDER BY attempt_no, decided_at`, [orderId]);
   return rows.map((r) => ({
     id: r.id,
@@ -176,8 +220,18 @@ export interface OfferRow {
 }
 
 type RawOffer = {
-  id: string; order_id: string; rider_id: string; decision_id: string | null; attempt_no: number; status: OfferStatus;
-  is_batch: boolean; payout_paise: number; sent_at: Date; expires_at: Date; responded_at: Date | null; decline_reason: string | null;
+  id: string;
+  order_id: string;
+  rider_id: string;
+  decision_id: string | null;
+  attempt_no: number;
+  status: OfferStatus;
+  is_batch: boolean;
+  payout_paise: number;
+  sent_at: Date;
+  expires_at: Date;
+  responded_at: Date | null;
+  decline_reason: string | null;
 };
 const mapOffer = (r: RawOffer): OfferRow => ({
   id: r.id,
@@ -195,7 +249,10 @@ const mapOffer = (r: RawOffer): OfferRow => ({
 });
 const OFFER_COLS = `id, order_id, rider_id, decision_id, attempt_no, status, is_batch, payout_paise, sent_at, expires_at, responded_at, decline_reason`;
 
-export async function insertOffer(tx: Queryable, o: Omit<OfferRow, 'status' | 'respondedAt' | 'declineReason'>): Promise<void> {
+export async function insertOffer(
+  tx: Queryable,
+  o: Omit<OfferRow, 'status' | 'respondedAt' | 'declineReason'>,
+): Promise<void> {
   await tx.query(
     `INSERT INTO offers (id, order_id, rider_id, decision_id, attempt_no, status, is_batch, payout_paise, sent_at, expires_at)
      VALUES ($1, $2, $3, $4, $5, 'PENDING', $6, $7, $8, $9)`,
@@ -209,17 +266,25 @@ export async function findOffer(db: Queryable, id: string): Promise<OfferRow | n
 }
 
 export async function pendingOfferForOrder(db: Queryable, orderId: string): Promise<OfferRow | null> {
-  const r = await one<RawOffer>(db, `SELECT ${OFFER_COLS} FROM offers WHERE order_id = $1 AND status = 'PENDING'`, [orderId]);
+  const r = await one<RawOffer>(db, `SELECT ${OFFER_COLS} FROM offers WHERE order_id = $1 AND status = 'PENDING'`, [
+    orderId,
+  ]);
   return r && mapOffer(r);
 }
 
 export async function pendingOfferForRider(db: Queryable, riderId: string): Promise<OfferRow | null> {
-  const r = await one<RawOffer>(db, `SELECT ${OFFER_COLS} FROM offers WHERE rider_id = $1 AND status = 'PENDING'`, [riderId]);
+  const r = await one<RawOffer>(db, `SELECT ${OFFER_COLS} FROM offers WHERE rider_id = $1 AND status = 'PENDING'`, [
+    riderId,
+  ]);
   return r && mapOffer(r);
 }
 
 export async function offersForOrder(db: Queryable, orderId: string): Promise<OfferRow[]> {
-  return (await many<RawOffer>(db, `SELECT ${OFFER_COLS} FROM offers WHERE order_id = $1 ORDER BY attempt_no, sent_at`, [orderId])).map(mapOffer);
+  return (
+    await many<RawOffer>(db, `SELECT ${OFFER_COLS} FROM offers WHERE order_id = $1 ORDER BY attempt_no, sent_at`, [
+      orderId,
+    ])
+  ).map(mapOffer);
 }
 
 /**
@@ -246,7 +311,14 @@ export async function closeOfferIf(
 // ---------- alerts & audit ----------
 export async function insertAlert(
   db: Queryable,
-  a: { type: string; severity: 'info' | 'warn' | 'critical'; orderId?: string; riderId?: string; message: string; at: Date },
+  a: {
+    type: string;
+    severity: 'info' | 'warn' | 'critical';
+    orderId?: string;
+    riderId?: string;
+    message: string;
+    at: Date;
+  },
 ): Promise<void> {
   await db.query(
     `INSERT INTO alerts (id, type, severity, order_id, rider_id, message, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -256,10 +328,27 @@ export async function insertAlert(
 
 export async function insertAudit(
   db: Queryable,
-  a: { actorUserId: string; action: string; targetType: string; targetId: string; reason: string; details?: Record<string, unknown>; at: Date },
+  a: {
+    actorUserId: string;
+    action: string;
+    targetType: string;
+    targetId: string;
+    reason: string;
+    details?: Record<string, unknown>;
+    at: Date;
+  },
 ): Promise<void> {
   await db.query(
     `INSERT INTO audit_log (id, actor_user_id, action, target_type, target_id, reason, details, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [uuidv7(a.at.getTime()), a.actorUserId, a.action, a.targetType, a.targetId, a.reason, JSON.stringify(a.details ?? {}), a.at],
+    [
+      uuidv7(a.at.getTime()),
+      a.actorUserId,
+      a.action,
+      a.targetType,
+      a.targetId,
+      a.reason,
+      JSON.stringify(a.details ?? {}),
+      a.at,
+    ],
   );
 }

@@ -53,11 +53,21 @@ export async function sweepStaleRiders(deps: AppDeps, engine: DispatchEngine): P
     }
     await withTx(deps.db, async (tx) => {
       await tx.query(`UPDATE riders SET live_status = 'OFFLINE' WHERE id = $1`, [r.id]);
-      if (r.shift_id) await tx.query(`UPDATE rider_shifts SET ended_at = $2 WHERE id = $1 AND ended_at IS NULL`, [r.shift_id, now]);
-      await insertEvent(tx, { aggregateType: 'rider', aggregateId: r.id, type: 'rider.went_offline', payload: { lastPingAt: last }, at: now });
+      if (r.shift_id)
+        await tx.query(`UPDATE rider_shifts SET ended_at = $2 WHERE id = $1 AND ended_at IS NULL`, [r.shift_id, now]);
+      await insertEvent(tx, {
+        aggregateType: 'rider',
+        aggregateId: r.id,
+        type: 'rider.went_offline',
+        payload: { lastPingAt: last },
+        at: now,
+      });
     });
     await setOffline(deps.redis, r.id);
-    deps.logger.warn({ riderId: r.id, silentSec: Math.round((now.getTime() - last) / 1000) }, 'rider went offline (stale GPS)');
+    deps.logger.warn(
+      { riderId: r.id, silentSec: Math.round((now.getTime() - last) / 1000) },
+      'rider went offline (stale GPS)',
+    );
   }
   return lost;
 }

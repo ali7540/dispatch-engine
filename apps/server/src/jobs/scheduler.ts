@@ -64,7 +64,11 @@ export class JobScheduler {
         await this.redis.zrem(K.processing, id); // cancelled meanwhile
         continue;
       }
-      const { name, data, attempts } = JSON.parse(raw) as { name: JobName; data: Record<string, unknown>; attempts: number };
+      const { name, data, attempts } = JSON.parse(raw) as {
+        name: JobName;
+        data: Record<string, unknown>;
+        attempts: number;
+      };
       const handler = handlers[name];
       try {
         if (!handler) throw new Error(`no handler for job ${name}`);
@@ -75,7 +79,11 @@ export class JobScheduler {
         await this.redis.zrem(K.processing, id);
         if (attempts + 1 >= MAX_JOB_ATTEMPTS) {
           this.logger.error({ err, id, name }, 'job failed permanently; moved to dead list');
-          await this.redis.multi().hdel(K.data, id).rpush(K.dead, JSON.stringify({ id, name, data, error: String(err) })).exec();
+          await this.redis
+            .multi()
+            .hdel(K.data, id)
+            .rpush(K.dead, JSON.stringify({ id, name, data, error: String(err) }))
+            .exec();
         } else {
           const backoffMs = 1000 * 2 ** attempts;
           this.logger.warn({ err, id, name, attempts }, 'job failed; retrying');

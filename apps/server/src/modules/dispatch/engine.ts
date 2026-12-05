@@ -68,12 +68,22 @@ export function createDispatchEngine(deps: AppDeps) {
 
   /** Re-run dispatch for an order as soon as the worker picks it up. */
   const scheduleAttempt = (orderId: string, delaySec = 0, data: Record<string, unknown> = {}) =>
-    jobs.schedule('dispatch-attempt', jobIds.dispatchAttempt(orderId), new Date(clock.now().getTime() + delaySec * 1000), { orderId, ...data });
+    jobs.schedule(
+      'dispatch-attempt',
+      jobIds.dispatchAttempt(orderId),
+      new Date(clock.now().getTime() + delaySec * 1000),
+      { orderId, ...data },
+    );
 
   async function exhaust(order: repo.DispatchOrder): Promise<void> {
     const now = clock.now();
     await withTx(db, async (tx) => {
-      await applyOrderTransition(tx, order, 'exhaust', { actor: 'system', userId: null, now, payload: { attempts: order.dispatchAttempts } });
+      await applyOrderTransition(tx, order, 'exhaust', {
+        actor: 'system',
+        userId: null,
+        now,
+        payload: { attempts: order.dispatchAttempts },
+      });
       await repo.insertAlert(tx, {
         type: 'ORDER_UNASSIGNABLE',
         severity: 'critical',
@@ -90,7 +100,10 @@ export function createDispatchEngine(deps: AppDeps) {
    * One dispatch attempt: search → score → reserve the best rider → persist decision + offer.
    * Safe to call any number of times: it does nothing unless the order is DISPATCHING without a pending offer.
    */
-  async function attempt(orderId: string, opts: { autoRetry?: boolean } = {}): Promise<'OFFERED' | 'NO_CANDIDATES' | 'RESERVATION_FAILED' | 'SKIPPED'> {
+  async function attempt(
+    orderId: string,
+    opts: { autoRetry?: boolean } = {},
+  ): Promise<'OFFERED' | 'NO_CANDIDATES' | 'RESERVATION_FAILED' | 'SKIPPED'> {
     let order = await repo.findDispatchOrder(db, orderId);
     if (!order) return 'SKIPPED';
 
@@ -173,7 +186,7 @@ export function createDispatchEngine(deps: AppDeps) {
           candidates: decisionRecord(ranked),
         });
         if (!chosen) return;
-        const payout = riderPayoutPaise(chosen.distanceM * 1.35 / 1000, dropKm, chosen.isBatch);
+        const payout = riderPayoutPaise((chosen.distanceM * 1.35) / 1000, dropKm, chosen.isBatch);
         await repo.insertOffer(tx, {
           id: offerId,
           orderId: order!.id,
@@ -189,7 +202,13 @@ export function createDispatchEngine(deps: AppDeps) {
           aggregateType: 'offer',
           aggregateId: offerId,
           type: 'offer.sent',
-          payload: { orderId: order!.id, riderId: chosen.riderId, expiresAt: expiresAt.toISOString(), payoutPaise: payout, attemptNo },
+          payload: {
+            orderId: order!.id,
+            riderId: chosen.riderId,
+            expiresAt: expiresAt.toISOString(),
+            payoutPaise: payout,
+            attemptNo,
+          },
           at: now,
         });
       });
@@ -222,7 +241,14 @@ export function createDispatchEngine(deps: AppDeps) {
       const order = await repo.findDispatchOrder(db, orderId);
       if (!order || order.status !== 'ACCEPTED') return; // cancelled or already dispatching
       const now = clock.now();
-      await withTx(db, (tx) => applyOrderTransition(tx, order, 'startDispatch', { actor: 'system', userId: null, now, patch: { dispatchingAt: now } }));
+      await withTx(db, (tx) =>
+        applyOrderTransition(tx, order, 'startDispatch', {
+          actor: 'system',
+          userId: null,
+          now,
+          patch: { dispatchingAt: now },
+        }),
+      );
       await attempt(orderId);
     },
 
@@ -272,8 +298,10 @@ export function createDispatchEngine(deps: AppDeps) {
     async decline(riderId: string, offerId: string, reason: DeclineReason): Promise<void> {
       const offer = await repo.findOffer(db, offerId);
       if (!offer || offer.riderId !== riderId) throw notFound('Offer');
-      if (offer.status !== 'PENDING') throw new AppError('OFFER_NOT_PENDING', `This offer is already ${offer.status.toLowerCase()}`);
-      if (await closeOffer(offer, 'DECLINED', { reason, userId: riderId, exclude: true })) await scheduleAttempt(offer.orderId);
+      if (offer.status !== 'PENDING')
+        throw new AppError('OFFER_NOT_PENDING', `This offer is already ${offer.status.toLowerCase()}`);
+      if (await closeOffer(offer, 'DECLINED', { reason, userId: riderId, exclude: true }))
+        await scheduleAttempt(offer.orderId);
     },
 
     /** offer-expiry job. No-op if the offer was already answered (dispatch-safety.md). */
@@ -286,7 +314,8 @@ export function createDispatchEngine(deps: AppDeps) {
         await jobs.schedule('offer-expiry', jobIds.offerExpiry(offerId), offer.expiresAt, { offerId });
         return;
       }
-      if (await closeOffer(offer, 'EXPIRED', { reason: 'NO_RESPONSE', exclude: true })) await scheduleAttempt(offer.orderId);
+      if (await closeOffer(offer, 'EXPIRED', { reason: 'NO_RESPONSE', exclude: true }))
+        await scheduleAttempt(offer.orderId);
     },
 
     /** Withdraw a pending offer now (e.g. rider went offline) and look for another rider. */
@@ -319,7 +348,14 @@ export function createDispatchEngine(deps: AppDeps) {
           payload: { riderId },
         });
         await repo.excludeRider(tx, orderId, riderId);
-        await repo.insertAlert(tx, { type: 'RIDER_LOST', severity: 'warn', orderId, riderId, message: 'Assigned rider stopped sending GPS before pickup; re-dispatching', at: now });
+        await repo.insertAlert(tx, {
+          type: 'RIDER_LOST',
+          severity: 'warn',
+          orderId,
+          riderId,
+          message: 'Assigned rider stopped sending GPS before pickup; re-dispatching',
+          at: now,
+        });
       });
       await completeTask(redis, riderId, now.getTime());
       await scheduleAttempt(orderId);
@@ -331,8 +367,22 @@ export function createDispatchEngine(deps: AppDeps) {
       if (!order) throw notFound('Order');
       const now = clock.now();
       await withTx(db, async (tx) => {
-        await applyOrderTransition(tx, order, 'retryDispatch', { actor: 'ops', userId: opsUserId, requestId, now, patch: { dispatchAttempts: 0 }, payload: { reason } });
-        await repo.insertAudit(tx, { actorUserId: opsUserId, action: 'RETRY_DISPATCH', targetType: 'order', targetId: orderId, reason, at: now });
+        await applyOrderTransition(tx, order, 'retryDispatch', {
+          actor: 'ops',
+          userId: opsUserId,
+          requestId,
+          now,
+          patch: { dispatchAttempts: 0 },
+          payload: { reason },
+        });
+        await repo.insertAudit(tx, {
+          actorUserId: opsUserId,
+          action: 'RETRY_DISPATCH',
+          targetType: 'order',
+          targetId: orderId,
+          reason,
+          at: now,
+        });
       });
       await scheduleAttempt(orderId);
     },

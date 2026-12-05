@@ -68,7 +68,9 @@ describe('SMART scoring — eval-world Order A', () => {
   it('decision record keeps rank, ISO times and terms; whyChosen names the biggest advantages', () => {
     const rec = decisionRecord(ranked);
     expect(rec[0]).toMatchObject({ rank: 1, riderId: 'R2-priya', arrivalAt: '2026-12-01T14:16:40.000Z', cost: 201 });
-    expect(whyChosen(rec[0]!, rec[1])).toBe('Cost 201 vs 400 (better by 199): lower food waiting (-200) and pickup travel time (-120).');
+    expect(whyChosen(rec[0]!, rec[1])).toBe(
+      'Cost 201 vs 400 (better by 199): lower food waiting (-200) and pickup travel time (-120).',
+    );
     expect(whyChosen(rec[0]!, undefined)).toBe('Only eligible rider.');
   });
 });
@@ -79,7 +81,10 @@ describe('NEAREST baseline', () => {
       rider({ riderId: 'far', position: north(2000) }),
       rider({ riderId: 'near', position: north(300), gpsAgeSec: 29 }),
     ];
-    const ranked = rankCandidates('NEAREST', riders, order, NOW, DEFAULT_WEIGHTS, () => ({ etaPickupSec: 1, pAccept: 0.05 }));
+    const ranked = rankCandidates('NEAREST', riders, order, NOW, DEFAULT_WEIGHTS, () => ({
+      etaPickupSec: 1,
+      pAccept: 0.05,
+    }));
     expect(ranked.map((c) => c.riderId)).toEqual(['near', 'far']);
     expect(ranked[0]!.cost).toBe(300);
   });
@@ -110,7 +115,10 @@ describe('candidate filter', () => {
 
 describe('tie-break and determinism', () => {
   it('equal cost → lower GPS age → lower rider id', () => {
-    const base = scoreCandidate('SMART', rider({ riderId: 'x' }), order, NOW, DEFAULT_WEIGHTS, { etaPickupSec: 300, pAccept: 0.9 });
+    const base = scoreCandidate('SMART', rider({ riderId: 'x' }), order, NOW, DEFAULT_WEIGHTS, {
+      etaPickupSec: 300,
+      pAccept: 0.9,
+    });
     const mk = (riderId: string, gpsAgeSec: number) => ({ ...base, riderId, gpsAgeSec, cost: 100 });
     const sorted = [mk('b', 5), mk('a', 5), mk('c', 1)].sort(compareScored);
     expect(sorted.map((s) => s.riderId)).toEqual(['c', 'a', 'b']);
@@ -129,7 +137,10 @@ describe('tie-break and determinism', () => {
           batchRemainingSec: rng.next() < 0.3 ? rng.int(0, 600) : null,
         }),
       );
-      const est = (r: RiderCandidate) => ({ etaPickupSec: heuristicEtaSec(r.position, order.pickup), pAccept: 0.5 + (r.idleMinutes % 5) / 10 });
+      const est = (r: RiderCandidate) => ({
+        etaPickupSec: heuristicEtaSec(r.position, order.pickup),
+        pAccept: 0.5 + (r.idleMinutes % 5) / 10,
+      });
       const a = rankCandidates('SMART', riders, order, NOW, DEFAULT_WEIGHTS, est);
       const b = rankCandidates('SMART', [...riders].reverse(), order, NOW, DEFAULT_WEIGHTS, est);
       expect(a.map((c) => c.riderId)).toEqual(b.map((c) => c.riderId));

@@ -10,7 +10,17 @@ import { uuidv7 } from '../../src/lib/ids.ts';
 import { keys } from '../../src/redis/keys.ts';
 import * as dispatchRepo from '../../src/modules/dispatch/repo.ts';
 import { createTestContext, type TestContext } from '../helpers/deps.ts';
-import { MG_ROAD, PASSWORD, acceptedOrder, makeOnlineRider, makeRestaurant, makeUser, moveRider, north, type TestUser } from '../helpers/factories.ts';
+import {
+  MG_ROAD,
+  PASSWORD,
+  acceptedOrder,
+  makeOnlineRider,
+  makeRestaurant,
+  makeUser,
+  moveRider,
+  north,
+  type TestUser,
+} from '../helpers/factories.ts';
 
 let t: TestContext;
 beforeAll(async () => {
@@ -21,7 +31,10 @@ afterAll(() => t.close());
 
 const api = (p: string) => `/api/v1${p}`;
 const step = (rider: TestUser, orderId: string, path: string) =>
-  request(t.app).post(api(`/orders/${orderId}/${path}`)).set('authorization', `Bearer ${rider.token}`).send({});
+  request(t.app)
+    .post(api(`/orders/${orderId}/${path}`))
+    .set('authorization', `Bearer ${rider.token}`)
+    .send({});
 
 /** An order ASSIGNED to a rider who starts 600 m north of the restaurant. */
 async function assigned() {
@@ -32,9 +45,18 @@ async function assigned() {
   await moveRider(t, rider.id, north(MG_ROAD, 600));
   await t.runJobs();
   const offer = (await dispatchRepo.pendingOfferForOrder(t.deps.db, o.orderId))!;
-  const res = await request(t.app).post(api(`/rider/offers/${offer.id}/accept`)).set('authorization', `Bearer ${rider.token}`).set('idempotency-key', uuidv7()).send({});
+  const res = await request(t.app)
+    .post(api(`/rider/offers/${offer.id}/accept`))
+    .set('authorization', `Bearer ${rider.token}`)
+    .set('idempotency-key', uuidv7())
+    .send({});
   expect(res.status).toBe(200);
-  const drop = (await t.deps.db.query(`SELECT ST_Y(drop_location::geometry) AS lat, ST_X(drop_location::geometry) AS lng FROM orders WHERE id = $1`, [o.orderId])).rows[0];
+  const drop = (
+    await t.deps.db.query(
+      `SELECT ST_Y(drop_location::geometry) AS lat, ST_X(drop_location::geometry) AS lng FROM orders WHERE id = $1`,
+      [o.orderId],
+    )
+  ).rows[0];
   return { ...o, r, rider, drop: { lat: drop.lat as number, lng: drop.lng as number } };
 }
 
@@ -43,7 +65,10 @@ describe('task flow (T17)', () => {
     const s = await assigned();
     const far = await step(s.rider, s.orderId, 'arrived-pickup');
     expect(far.status).toBe(422);
-    expect(far.body.error).toMatchObject({ code: 'GEOFENCE_VIOLATION', details: { reason: 'OUTSIDE_PICKUP_GEOFENCE' } });
+    expect(far.body.error).toMatchObject({
+      code: 'GEOFENCE_VIOLATION',
+      details: { reason: 'OUTSIDE_PICKUP_GEOFENCE' },
+    });
     expect(far.body.error.details.distanceM).toBeGreaterThan(590);
 
     await moveRider(t, s.rider.id, north(MG_ROAD, 50));
@@ -65,7 +90,10 @@ describe('task flow (T17)', () => {
     const s = await assigned();
     await moveRider(t, s.rider.id, north(MG_ROAD, 30));
     await step(s.rider, s.orderId, 'arrived-pickup');
-    await request(t.app).post(api(`/orders/${s.orderId}/ready`)).set('authorization', `Bearer ${s.r.owner.token}`).send({});
+    await request(t.app)
+      .post(api(`/orders/${s.orderId}/ready`))
+      .set('authorization', `Bearer ${s.r.owner.token}`)
+      .send({});
     expect((await step(s.rider, s.orderId, 'picked-up')).status).toBe(200);
     expect((await step(s.rider, s.orderId, 'delivered')).body.error.details.reason).toBe('OUTSIDE_DROP_GEOFENCE');
     await moveRider(t, s.rider.id, s.drop);
@@ -74,7 +102,16 @@ describe('task flow (T17)', () => {
     expect(done.body.status).toBe('DELIVERED');
     expect(await t.deps.redis.hmget(keys.rider(s.rider.id), 'status', 'active_orders')).toEqual(['IDLE', '0']);
     const types = (await eventsFor(t.deps.db, s.orderId)).map((e) => e.type);
-    expect(types).toEqual(['order.placed', 'order.accepted', 'order.dispatching', 'order.assigned', 'order.at_pickup', 'order.food_ready', 'order.picked_up', 'order.delivered']);
+    expect(types).toEqual([
+      'order.placed',
+      'order.accepted',
+      'order.dispatching',
+      'order.assigned',
+      'order.at_pickup',
+      'order.food_ready',
+      'order.picked_up',
+      'order.delivered',
+    ]);
   });
 
   it('another rider cannot act on the order (404); tasks list shows next action', async () => {
@@ -82,14 +119,19 @@ describe('task flow (T17)', () => {
     const stranger = await makeUser(t, 'rider');
     expect((await step(stranger, s.orderId, 'arrived-pickup')).status).toBe(404);
     const tasks = await request(t.app).get(api('/rider/tasks')).set('authorization', `Bearer ${s.rider.token}`);
-    expect(tasks.body.items).toEqual([expect.objectContaining({ orderId: s.orderId, nextAction: 'ARRIVE_PICKUP', foodReady: false })]);
+    expect(tasks.body.items).toEqual([
+      expect.objectContaining({ orderId: s.orderId, nextAction: 'ARRIVE_PICKUP', foodReady: false }),
+    ]);
   });
 
   it('earnings: integer paise totals for the IST day', async () => {
     const s = await assigned();
     await moveRider(t, s.rider.id, north(MG_ROAD, 30));
     await step(s.rider, s.orderId, 'arrived-pickup');
-    await request(t.app).post(api(`/orders/${s.orderId}/ready`)).set('authorization', `Bearer ${s.r.owner.token}`).send({});
+    await request(t.app)
+      .post(api(`/orders/${s.orderId}/ready`))
+      .set('authorization', `Bearer ${s.r.owner.token}`)
+      .send({});
     await step(s.rider, s.orderId, 'picked-up');
     await moveRider(t, s.rider.id, s.drop);
     await step(s.rider, s.orderId, 'delivered');
@@ -120,7 +162,10 @@ describe('staleness sweeper (T17)', () => {
     const s = await assigned();
     await moveRider(t, s.rider.id, north(MG_ROAD, 30));
     await step(s.rider, s.orderId, 'arrived-pickup');
-    await request(t.app).post(api(`/orders/${s.orderId}/ready`)).set('authorization', `Bearer ${s.r.owner.token}`).send({});
+    await request(t.app)
+      .post(api(`/orders/${s.orderId}/ready`))
+      .set('authorization', `Bearer ${s.r.owner.token}`)
+      .send({});
     await step(s.rider, s.orderId, 'picked-up');
     t.clock.advance(121_000);
     await sweepStaleRiders(t.deps, engineFor(t.deps));
@@ -133,7 +178,11 @@ describe('staleness sweeper (T17)', () => {
 
 describe('regressions from R1', () => {
   it('regression: E002 a blocked stream read does not stall other Redis commands', async () => {
-    const stop = startConsumer(t.deps.redis, { name: 'blocker', stream: keys.stream('dlq'), consumerId: 'c', handler: async () => {}, blockMs: 2000 }, t.deps.logger);
+    const stop = startConsumer(
+      t.deps.redis,
+      { name: 'blocker', stream: keys.stream('dlq'), consumerId: 'c', handler: async () => {}, blockMs: 2000 },
+      t.deps.logger,
+    );
     await new Promise((r) => setTimeout(r, 100)); // consumer is now blocked in XREADGROUP
     const started = performance.now();
     await t.deps.redis.ping();
@@ -146,7 +195,9 @@ describe('regressions from R1', () => {
     const login = await request(t.app).post(api('/auth/login')).send({ email: u.email, password: PASSWORD });
     const cookie = (login.headers['set-cookie'] as unknown as string[])[0]!.split(';')[0]!;
     await request(t.app).post(api('/auth/refresh')).set('cookie', cookie);
-    const { rows } = await t.deps.db.query<{ id: string; replaced_by: string | null }>(`SELECT id, replaced_by FROM refresh_tokens`);
+    const { rows } = await t.deps.db.query<{ id: string; replaced_by: string | null }>(
+      `SELECT id, replaced_by FROM refresh_tokens`,
+    );
     expect(rows).toHaveLength(2);
     const old = rows.find((r) => r.replaced_by !== null)!;
     const successor = rows.find((r) => r.replaced_by === null)!;

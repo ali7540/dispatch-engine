@@ -42,7 +42,8 @@ export function createNotifier(io: Server, deps: AppDeps) {
     } else {
       emit(rooms.restaurant(order.restaurantId), SOCKET_EVENTS.orderStatus, status);
     }
-    if (order.assignedRiderId) emit(rooms.rider(order.assignedRiderId), SOCKET_EVENTS.riderTaskUpdated, { orderId, status: order.status });
+    if (order.assignedRiderId)
+      emit(rooms.rider(order.assignedRiderId), SOCKET_EVENTS.riderTaskUpdated, { orderId, status: order.status });
   }
 
   async function onOfferEvent(msg: StreamMessage): Promise<void> {
@@ -54,7 +55,10 @@ export function createNotifier(io: Server, deps: AppDeps) {
       const view = await offerView(db, redis, offer);
       if (view) emit(rooms.rider(offer.riderId), SOCKET_EVENTS.riderOffer, view);
     } else if (msg.fields['type'] === 'offer.cancelled' || msg.fields['type'] === 'offer.expired') {
-      emit(rooms.rider(offer.riderId), SOCKET_EVENTS.riderOfferCancelled, { offerId, reason: offer.declineReason ?? offer.status });
+      emit(rooms.rider(offer.riderId), SOCKET_EVENTS.riderOfferCancelled, {
+        offerId,
+        reason: offer.declineReason ?? offer.status,
+      });
     }
   }
 
@@ -63,7 +67,14 @@ export function createNotifier(io: Server, deps: AppDeps) {
   async function onLocation(msg: StreamMessage): Promise<void> {
     const riderId = msg.fields['riderId'];
     if (!riderId) return;
-    const active = await many<{ id: string; status: string; pickup_lat: number; pickup_lng: number; drop_lat: number; drop_lng: number }>(
+    const active = await many<{
+      id: string;
+      status: string;
+      pickup_lat: number;
+      pickup_lng: number;
+      drop_lat: number;
+      drop_lng: number;
+    }>(
       db,
       `SELECT id, status, ST_Y(pickup_location::geometry) AS pickup_lat, ST_X(pickup_location::geometry) AS pickup_lng,
               ST_Y(drop_location::geometry) AS drop_lat, ST_X(drop_location::geometry) AS drop_lng
@@ -75,7 +86,8 @@ export function createNotifier(io: Server, deps: AppDeps) {
     for (const o of active) {
       if (nowMs - (lastSent.get(o.id) ?? 0) < TRACKING_THROTTLE_MS) continue;
       lastSent.set(o.id, nowMs);
-      const next = o.status === 'PICKED_UP' ? { lat: o.drop_lat, lng: o.drop_lng } : { lat: o.pickup_lat, lng: o.pickup_lng };
+      const next =
+        o.status === 'PICKED_UP' ? { lat: o.drop_lat, lng: o.drop_lng } : { lat: o.pickup_lat, lng: o.pickup_lng };
       emit(rooms.order(o.id), SOCKET_EVENTS.orderRiderLocation, {
         orderId: o.id,
         lat: here.lat,
@@ -98,15 +110,30 @@ export function createNotifier(io: Server, deps: AppDeps) {
       const widthM = haversineM({ lat: center.lat, lng: minLng }, { lat: center.lat, lng: maxLng });
       const heightM = haversineM({ lat: minLat, lng: center.lng }, { lat: maxLat, lng: center.lng });
       const found = (await redis.call(
-        'GEOSEARCH', keys.ridersGeo(), 'FROMLONLAT', center.lng, center.lat, 'BYBOX', Math.ceil(widthM), Math.ceil(heightM), 'm',
-        'COUNT', OPS_SNAPSHOT_MAX, 'WITHCOORD',
+        'GEOSEARCH',
+        keys.ridersGeo(),
+        'FROMLONLAT',
+        center.lng,
+        center.lat,
+        'BYBOX',
+        Math.ceil(widthM),
+        Math.ceil(heightM),
+        'm',
+        'COUNT',
+        OPS_SNAPSHOT_MAX,
+        'WITHCOORD',
       )) as [string, [string, string]][];
       const pipe = redis.pipeline();
       for (const [id] of found) pipe.hget(keys.rider(id), 'status');
       const statuses = (await pipe.exec()) ?? [];
       s.emit(SOCKET_EVENTS.opsRidersSnapshot, {
         at: deps.clock.now().toISOString(),
-        riders: found.map(([id, [lng, lat]], i) => ({ id, lat: Number(lat), lng: Number(lng), status: (statuses[i]?.[1] as string) ?? 'OFFLINE' })),
+        riders: found.map(([id, [lng, lat]], i) => ({
+          id,
+          lat: Number(lat),
+          lng: Number(lng),
+          status: (statuses[i]?.[1] as string) ?? 'OFFLINE',
+        })),
       });
       metrics.socketEmits.inc({ event: SOCKET_EVENTS.opsRidersSnapshot });
     }
@@ -121,11 +148,35 @@ export function createNotifier(io: Server, deps: AppDeps) {
     start(): () => Promise<void> {
       const consumerId = `${hostname()}-${process.pid}`;
       const stops = [
-        startConsumer(redis, { name: 'socket-orders', stream: keys.stream('orders'), consumerId, handler: onOrderEvent }, deps.logger, metrics),
-        startConsumer(redis, { name: 'socket-offers', stream: keys.stream('offers'), consumerId, handler: onOfferEvent }, deps.logger, metrics),
-        startConsumer(redis, { name: 'socket-locations', stream: keys.stream('locations'), consumerId, handler: onLocation, maxAttempts: 1 }, deps.logger, metrics),
+        startConsumer(
+          redis,
+          { name: 'socket-orders', stream: keys.stream('orders'), consumerId, handler: onOrderEvent },
+          deps.logger,
+          metrics,
+        ),
+        startConsumer(
+          redis,
+          { name: 'socket-offers', stream: keys.stream('offers'), consumerId, handler: onOfferEvent },
+          deps.logger,
+          metrics,
+        ),
+        startConsumer(
+          redis,
+          {
+            name: 'socket-locations',
+            stream: keys.stream('locations'),
+            consumerId,
+            handler: onLocation,
+            maxAttempts: 1,
+          },
+          deps.logger,
+          metrics,
+        ),
       ];
-      const timer = setInterval(() => void opsSnapshotTick().catch((err) => deps.logger.warn({ err }, 'ops snapshot failed')), OPS_SNAPSHOT_MS);
+      const timer = setInterval(
+        () => void opsSnapshotTick().catch((err) => deps.logger.warn({ err }, 'ops snapshot failed')),
+        OPS_SNAPSHOT_MS,
+      );
       return async () => {
         clearInterval(timer);
         await Promise.all(stops.map((s) => s()));
