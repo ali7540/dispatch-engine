@@ -18,6 +18,17 @@ Every bug found or fixed goes here (use `/fix-bug`). Newest at the top. An empty
 
 ## Entries
 
+### E013: Ops order list returned `late: null` for undelivered orders
+- Date: 2026-12-05 · Task: T27 · Area: ops
+- Symptom: new `GET /ops/orders` returned `"late": null` instead of `false`; the `late=true` filter would have missed nothing but `late=false` would have matched nothing for open orders.
+- Exact error: `ops.test.ts > lists orders…`: `- "late": false + "late": null`.
+- Reproduction: any order with `promised_at` set and `delivered_at` NULL, before the promise passes.
+- Hypotheses: 1) SQL three-valued logic: `delivered_at > promised_at` is NULL when not delivered, and `false OR NULL` is NULL (confirmed by reading the expression; the test passes after the fix).
+- Root cause: boolean expression over a nullable column without a NULL guard.
+- Fix: `modules/ops/repo.ts` wraps the late expression in `COALESCE(…, false)`. Found by the new integration test before the code was committed.
+- Regression test: `ops.test.ts > ops orders (T27) > lists orders newest first with filters and a cursor` (asserts `late: false`) and `late filter: an order past its promise counts as late`.
+- Lesson: any SQL boolean built from nullable comparisons needs COALESCE, or `= $param` filters silently match nothing.
+
 ### E012: A rider coming back after being swept offline with food in the bag restarted the shift as IDLE with 0 orders
 - Date: 2026-12-05 · Task: T22 (DEMO-4 live run) · Area: riders
 - Symptom: DEMO-4 live run: the worker's reconciler logged `state_drift: rebuilt rider live state from Postgres` for the same 77 riders on two consecutive passes in the first 2 minutes. All invariants still passed.

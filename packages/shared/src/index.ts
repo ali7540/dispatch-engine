@@ -7,3 +7,4 @@ export * from './schemas/auth.ts';
 export * from './schemas/restaurants.ts';
 export * from './schemas/orders.ts';
 export * from './schemas/riders.ts';
+export * from './schemas/ops.ts';

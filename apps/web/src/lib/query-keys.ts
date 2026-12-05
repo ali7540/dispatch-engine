@@ -13,4 +13,8 @@ export const qk = {
   riderTasks: ['rider', 'tasks'] as const,
   riderEarnings: (date: string) => ['rider', 'earnings', date] as const,
   opsOrders: (params: Record<string, unknown> = {}) => ['ops', 'orders', params] as const,
+  opsOrder: (id: string) => ['ops', 'order', id] as const,
+  opsRider: (id: string) => ['ops', 'rider', id] as const,
+  zones: ['ops', 'zones'] as const,
+  audit: ['ops', 'audit'] as const,
 };

@@ -363,7 +363,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC4 Works at 360×740 viewport (Playwright mobile project screenshot).
 
 ### T27: Ops: live map, orders, order detail with decision explainer
-- [ ] Done
+- [~] Code complete 2026-12-05; AC1 (10k-rider fps recording) and the browser runs of AC2/AC3 come in the Phase 3 test pass
+- **Evidence (so far):** Server `apps/server/test/integration/ops.test.ts` (8 tests: list filters + cursor, late filter, 401/403/400, AC2 server side `detail returns the decision record exactly as stored…`, AC3 server side `requires a reason, re-dispatches without the current rider, releases them and writes the audit log`, 409 + 403, zones GeoJSON, rider detail). Web `apps/web/test/ops.test.tsx` (`AC2: the decision table shows the API numbers unchanged and the chosen rider`, `AC3: reassign needs a reason, then posts it`, why-chosen summaries). Rider layer: one canvas, markers reused, ≤ 2 redraws/s, viewport sent on pan/zoom. Bug E013 found and fixed.
 - **Depends on:** T23, T16
 - **Read:** PRD FR-OPS-1, -2 · API §7 · frontend.md (Maps)
 - **Build:** canvas rider layer from `ops:riders-snapshot` with viewport updates, zone polygons, order markers, rider/order drawers; orders table with filters + pagination; order detail (timeline, offers, decision table with term breakdown + "why chosen" summary computed client-side from terms), reassign/retry dialogs (reason required).

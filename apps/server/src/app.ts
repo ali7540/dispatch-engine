@@ -12,6 +12,7 @@ import { restaurantRoutes } from './modules/restaurants/routes.ts';
 import { orderRoutes } from './modules/orders/routes.ts';
 import { riderRoutes } from './modules/riders/routes.ts';
 import { dispatchRoutes } from './modules/dispatch/routes.ts';
+import { opsRoutes } from './modules/ops/routes.ts';
 import { deliveryRoutes } from './modules/delivery/routes.ts';
 import { devRoutes, devRoutesEnabled } from './modules/dev/routes.ts';
 import { engineFor } from './bootstrap.ts';
@@ -38,7 +39,9 @@ export function buildApp(deps: AppDeps): Express {
   api.use(restaurantRoutes(deps));
   api.use(orderRoutes(deps));
   api.use(riderRoutes(deps));
-  api.use(dispatchRoutes(deps, engineFor(deps)));
+  const engine = engineFor(deps);
+  api.use(dispatchRoutes(deps, engine));
+  api.use(opsRoutes(deps, engine));
   api.use(deliveryRoutes(deps));
   if (devRoutesEnabled(deps)) api.use(devRoutes(deps));
   app.use('/api/v1', api);

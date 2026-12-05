@@ -22,6 +22,12 @@ vi.mock('react-leaflet', async () => {
     Tooltip: ({ children }: { children?: React.ReactNode }) => React.createElement('span', null, children),
     Polygon: Nothing,
     useMapEvents: () => null,
-    useMap: () => ({ getBounds: () => null, on: () => null, off: () => null }),
+    useMap: () => ({
+      getBounds: () => null,
+      on: () => null,
+      off: () => null,
+      addLayer: () => null,
+      removeLayer: () => null,
+    }),
   };
 });

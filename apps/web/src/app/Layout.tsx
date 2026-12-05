@@ -21,6 +21,7 @@ const NAV: Record<Role, { to: string; label: string }[]> = {
     { to: '/ops', label: 'Live map' },
     { to: '/ops/orders', label: 'Orders' },
     { to: '/ops/analytics', label: 'Analytics' },
+    { to: '/ops/audit', label: 'Audit' },
   ],
 };
 

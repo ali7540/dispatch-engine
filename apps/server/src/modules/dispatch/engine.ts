@@ -359,6 +359,39 @@ export function createDispatchEngine(deps: AppDeps) {
       await scheduleAttempt(orderId);
     },
 
+    /**
+     * Ops: take the order away from its rider (ASSIGNED / AT_PICKUP → DISPATCHING), audited (T27, API §7).
+     * The current rider is excluded from the new search and released in Redis.
+     */
+    async reassignByOps(orderId: string, opsUserId: string, reason: string, requestId: string | null): Promise<void> {
+      const order = await repo.findDispatchOrder(db, orderId);
+      if (!order) throw notFound('Order');
+      const previous = order.assignedRiderId;
+      const now = clock.now();
+      await withTx(db, async (tx) => {
+        await applyOrderTransition(tx, order, 'reassign', {
+          actor: 'ops',
+          userId: opsUserId,
+          requestId,
+          now,
+          patch: { assignedRiderId: null, assignedAt: null, dispatchAttempts: 0 },
+          payload: { reason, previousRiderId: previous },
+        });
+        if (previous) await repo.excludeRider(tx, orderId, previous);
+        await repo.insertAudit(tx, {
+          actorUserId: opsUserId,
+          action: 'REASSIGN',
+          targetType: 'order',
+          targetId: orderId,
+          reason,
+          details: { previousRiderId: previous },
+          at: now,
+        });
+      });
+      if (previous) await completeTask(redis, previous, now.getTime());
+      await scheduleAttempt(orderId);
+    },
+
     /** Ops: UNASSIGNABLE → DISPATCHING (audited), attempts reset. */
     async retryByOps(orderId: string, opsUserId: string, reason: string, requestId: string | null): Promise<void> {
       const order = await repo.findDispatchOrder(db, orderId);

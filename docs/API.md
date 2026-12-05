@@ -129,11 +129,11 @@ Order = {
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/ops/riders?bbox=minLng,minLat,maxLng,maxLat&status&limit≤5000` | Live riders from Redis `{items:[{id,lat,lng,status,gpsAgeSec,activeOrders}]}` |
-| GET | `/ops/riders/:id` | Live state + shift stats + last 10 offers |
+| GET | `/ops/riders/:id` | `OpsRiderDetail = {id, name, vehicle, accountStatus, status, location, gpsAgeSec, activeOrders, shiftStartedAt, recentOffers[≤10]}` (T27) |
 | POST | `/ops/riders/:id/suspend` | `{reason}` audited; releases pending offer, re-dispatches unpicked orders |
-| GET | `/ops/orders?status&zoneId&late&from&to&cursor` | Paginated |
-| GET | `/ops/orders/:id` | `Order` + `timeline:[event]` + `offers:[...]` + `decisions:[DispatchDecision]` |
-| POST | `/ops/orders/:id/reassign` | `{reason, riderId?}` audited; without riderId → re-dispatch excluding current rider |
+| GET | `/ops/orders?status&zoneId&late&from&to&limit≤100&cursor` | Paginated `OpsOrderListItem = {id, status, restaurantName, pickup, pickupZoneId, dropZoneId, totalPaise, placedAt, promisedAt, deliveredAt, assignedRider, late}`; `zoneId` matches pickup or drop zone; late = past the promise and not delivered, or delivered after it (T27) |
+| GET | `/ops/orders/:id` | `OpsOrderDetail = Order + {pickupZoneId, late, timeline:[{type, at, actorUserId, payload}], offers:[OpsOffer], decisions:[DispatchDecision]}`; candidates carry `riderName` (T27) |
+| POST | `/ops/orders/:id/reassign` | `{reason (3..200)}` → `202`; ASSIGNED/AT_PICKUP → DISPATCHING excluding the current rider (released), audited `REASSIGN`. Choosing a specific rider is not offered in v1. 409 from other states |
 | POST | `/ops/orders/:id/retry-dispatch` | UNASSIGNABLE → DISPATCHING, audited |
 | GET | `/ops/zones` | `[{id,name,boundary(GeoJSON)}]` |
 | GET | `/ops/zones/:id/stats?window=15m|1h` | `{onlineRiders, idleRiders, activeOrders, avgPickupEtaSec, lateOrders}` |
@@ -143,7 +143,7 @@ Order = {
 | GET | `/ops/config/dispatch` | `{version, strategy, weights, updatedBy, updatedAt}` |
 | PUT | `/ops/config/dispatch` | `{strategy:"NEAREST"|"SMART", weights:{...}, reason}` → new version, audited |
 | GET | `/ops/alerts?cursor` | `[{id,type,severity,orderId?,riderId?,message,createdAt}]` |
-| GET | `/ops/audit?cursor` | audit log |
+| GET | `/ops/audit?limit&cursor` | `{items:[{id, actorUserId, actorName, action, targetType, targetId, reason, details, createdAt}], nextCursor}` newest first (T27) |
 
 `DispatchDecision = { id, orderId, attemptNo, strategy, decidedAt, latencyMs, radiusM, candidatesConsidered, chosenRiderId, weights, modelVersions:{eta, acceptance}, candidates:[CandidateBreakdown ≤10] }` (see DISPATCH_ENGINE §5.3)
 
@@ -194,5 +194,6 @@ All payload schemas: `packages/shared/src/events.ts`.
 | Date | Change |
 |---|---|
 | 2026-11-30 | v1 drafted |
+| 2026-12-05 | T27: ops orders list/detail, reassign (no riderId in v1), zones, rider detail, audit; ops socket payload schemas in shared |
 | 2026-12-05 | T26: `GET /rider/shift`; `rider:task-updated` / `rider:offer-cancelled` payload schemas in shared |
 | 2026-12-05 | T24: `OrderTracking` shape; `order:status` / `order:rider-location` payload schemas in `packages/shared` (validated by the web client) |
