@@ -92,31 +92,32 @@ export function RiderHome() {
             {toggleShift.error instanceof ApiError ? toggleShift.error.message : 'Could not change shift'}
           </p>
         )}
-        {onShift && (
-          <div className="grid gap-1 text-sm">
-            <label className="flex items-center gap-2">
-              <span>Location</span>
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value as ShareMode)}
-                className="min-h-11 flex-1 rounded-lg border border-line px-2"
-              >
-                <option value="gps">Phone GPS</option>
-                {SIM_ALLOWED && <option value="simulate">Simulate movement (demo)</option>}
-              </select>
-            </label>
+        {/* Chosen before going online, so no ping is ever sent from the wrong source (ERRORS E016). */}
+        <div className="grid gap-1 text-sm">
+          <label className="flex items-center gap-2">
+            <span>Location</span>
+            <select
+              value={mode}
+              onChange={(e) => setMode(e.target.value as ShareMode)}
+              className="min-h-11 flex-1 rounded-lg border border-line px-2"
+            >
+              <option value="gps">Phone GPS</option>
+              {SIM_ALLOWED && <option value="simulate">Simulate movement (demo)</option>}
+            </select>
+          </label>
+          {onShift && (
             <p className="text-muted">
               {sharing.lastSentAt
                 ? `Location sent ${formatTime(new Date(sharing.lastSentAt))}`
                 : 'Waiting for location…'}
             </p>
-            {sharing.error && (
-              <p role="alert" className="text-red-700">
-                {sharing.error}
-              </p>
-            )}
-          </div>
-        )}
+          )}
+          {onShift && sharing.error && (
+            <p role="alert" className="text-red-700">
+              {sharing.error}
+            </p>
+          )}
+        </div>
       </section>
 
       {notice && (

@@ -19,8 +19,8 @@ test('e2e: DEMO-2 rider ignores offer → next rider gets it', async ({ browser,
     [riderB, 'rider3@demo.local', gpsB],
   ] as const) {
     await signIn(page, email);
+    await page.getByRole('combobox').selectOption('gps'); // before going online (E016)
     await page.getByRole('button', { name: 'Go online' }).click();
-    await page.getByRole('combobox').selectOption('gps');
     gps.keepAlive();
     await expect(page.getByText(/Location sent/)).toBeVisible();
   }

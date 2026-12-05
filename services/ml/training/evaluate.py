@@ -16,6 +16,7 @@ from app.predictors import latest_version_dir
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT.parent.parent / "evals" / "ml" / "results.md"
 ETA_MAE_GAIN = 0.15
+DEMAND_H1_GAIN = 0.10  # EVAL.md §3: WAPE ≥ 10 % lower at h=1 and not worse at h=4
 
 
 def commit() -> str:
@@ -43,6 +44,26 @@ def eta_row(meta: dict[str, Any]) -> tuple[str, bool]:
     return row, met
 
 
+def demand_rows(meta: dict[str, Any]) -> tuple[list[str], bool]:
+    r = meta["test_wape_by_horizon"]
+    h1, h4 = r["h1"], r["h4"]
+    met = (
+        1 - h1["model_wape"] / h1["baseline_wape"] >= DEMAND_H1_GAIN
+        and h4["model_wape"] <= h4["baseline_wape"]
+    )
+    d = meta["data"]
+    data = f"{len(d['train_days']) + 3} days; test {', '.join(d['test_days'])}"
+    rows = []
+    for h, v in r.items():
+        gain = 1 - v["model_wape"] / v["baseline_wape"]
+        verdict = ("**Yes**" if met else "**No**") if h in ("h1", "h4") else "—"
+        rows.append(
+            f"| {datetime.now(UTC).date()} | {commit()} | {data} | {meta['seed']} | {meta['version']} | {h} | "
+            f"{v['baseline_wape']} | {v['model_wape']} | {-gain * 100:+.1f} | {verdict} |"
+        )
+    return rows, met
+
+
 def append(section: str, row: str) -> None:
     text = RESULTS.read_text()
     start = text.index(section)
@@ -56,17 +77,23 @@ def append(section: str, row: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", default=str(ROOT / "models"))
+    ap.add_argument("--which", choices=["eta", "demand"], default="eta")
     args = ap.parse_args()
-    found = latest_version_dir(Path(args.models), "eta")
+    found = latest_version_dir(Path(args.models), args.which)
     if found is None:
-        raise SystemExit("no ETA model artifact (make ml-train-eta)")
-    row, met = eta_row(json.loads((found / "meta.json").read_text()))
-    append("## ETA (pickup leg)", row)
-    print(row)
+        raise SystemExit(f"no {args.which} model artifact (make ml-train-{args.which})")
+    meta = json.loads((found / "meta.json").read_text())
+    if args.which == "eta":
+        row, met = eta_row(meta)
+        rows = [row]
+        append("## ETA (pickup leg)", row)
+    else:
+        rows, met = demand_rows(meta)
+        for r in rows:
+            append("## Demand (zone × 15 min)", r)
+    print("\n".join(rows))
     print(
-        "ETA target met: the flag may be enabled after the human approves (👤)."
-        if met
-        else "ETA target NOT met: keep ML_ETA_ENABLED=false."
+        f"{args.which} target {'met' if met else 'NOT met'} (EVAL.md §3); enabling in dispatch needs human approval."
     )
 
 

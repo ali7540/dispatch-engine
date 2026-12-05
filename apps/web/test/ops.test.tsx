@@ -154,3 +154,14 @@ describe('order detail', () => {
     expect(screen.queryByRole('button', { name: 'Reassign rider' })).toBeNull();
   });
 });
+
+describe('demand heatmap scale', () => {
+  it('is light for zero, darkest at the max, monotonic in between', async () => {
+    const { demandColor, DEMAND_RAMP } = await import('../src/features/ops/demand.ts');
+    expect(demandColor(0, 10)).toBe(DEMAND_RAMP[0]);
+    expect(demandColor(10, 10)).toBe(DEMAND_RAMP.at(-1));
+    const idx = [1, 3, 5, 7, 9].map((v) => DEMAND_RAMP.indexOf(demandColor(v, 10)));
+    expect(idx).toEqual([...idx].sort((a, b) => a - b));
+    expect(demandColor(5, 0)).toBe(DEMAND_RAMP[0]);
+  });
+});

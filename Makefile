@@ -97,7 +97,9 @@ seed-eval: ; @echo "not implemented yet (T33)"
 ml-train-eta: ## Train the pickup-ETA model on services/ml/data (make sim-history first)
 	$(ML)/python -m training.train_eta
 ml-eval: ## Append the newest models' held-out results + verdict to evals/ml/results.md
-	$(ML)/python -m training.evaluate
+	$(ML)/python -m training.evaluate --which eta
+	$(ML)/python -m training.evaluate --which demand
 ml-export: ## Export live demand + finished ETA legs from the DEV database (read-only) to services/ml/data/live_*.csv
 	cd services/ml && .venv/bin/python -m training.export --env-file ../../.env
-ml-train-demand: ; @echo "not implemented yet (T32)"
+ml-train-demand: ## Train the zone demand model on services/ml/data/zone_demand.csv
+	$(ML)/python -m training.train_demand

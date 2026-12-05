@@ -64,6 +64,10 @@ def load_eta(models_dir: Path) -> EtaPredictor:
 
 
 def load_demand(models_dir: Path) -> DemandPredictor:
-    """Baseline until a trained demand artifact exists (added in T32)."""
-    del models_dir
-    return BaselineDemand()
+    """Newest trained demand artifact, else the seasonal-naive baseline."""
+    found = latest_version_dir(models_dir, "demand")
+    if found is None:
+        return BaselineDemand()
+    from app.demand_model import TrainedDemand
+
+    return TrainedDemand.load(found)

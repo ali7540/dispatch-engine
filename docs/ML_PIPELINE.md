@@ -31,7 +31,8 @@ All training data comes from the simulator (`SIMULATOR.md`), which has known spe
 - **Baseline:** seasonal naive (same bucket yesterday; if missing, same bucket last week).
 - **Model:** `HistGradientBoostingRegressor` (one global model, zone as a category), recursive multi-step for the 4-bucket horizon.
 - **Metrics:** WAPE (sum|err| / sum actual), MAE per bucket; by horizon.
-- **Serving:** worker job `ml-refresh` every 5 min calls `/predict/demand` with recent counts and stores rows in `demand_forecasts`.
+- **Features** (`app/demand_features.py`, shared): `hour_sin/cos, dow, is_weekend, zone, lag_1, lag_2, lag_4, lag_96, lag_672, rolling_mean_4, rolling_mean_96`. Recursive forecast (`app/demand_model.py`): the current, incomplete bucket is predicted first and fed back, then the 4 horizon buckets; never reads a bucket at or after `asOf` (leakage test).
+- **Serving:** worker job `ml-refresh` every 5 min sends the last 2 days of complete buckets (zero-filled per zone) to `/predict/demand` and upserts `demand_forecasts` (idempotent per zone, bucket, model version). Display-only: forecasts drive the ops heatmap and repositioning suggestions, never dispatch.
 
 ## 5. Serving API (internal, not public)
 | Method | Path | Request | Response |

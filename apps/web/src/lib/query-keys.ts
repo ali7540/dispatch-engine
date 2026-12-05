@@ -16,6 +16,7 @@ export const qk = {
   opsOrder: (id: string) => ['ops', 'order', id] as const,
   opsRider: (id: string) => ['ops', 'rider', id] as const,
   zones: ['ops', 'zones'] as const,
+  demand: ['ops', 'demand'] as const,
   audit: ['ops', 'audit'] as const,
   alerts: ['ops', 'alerts'] as const,
   dispatchConfig: ['ops', 'config', 'dispatch'] as const,

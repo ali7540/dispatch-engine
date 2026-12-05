@@ -18,6 +18,17 @@ Every bug found or fixed goes here (use `/fix-bug`). Newest at the top. An empty
 
 ## Entries
 
+### E016: DEMO-1 e2e failed once: rider's real GPS pings rejected as TELEPORT
+- Date: 2026-12-06 · Task: T32 verification run · Area: web (rider app)
+- Symptom: `e2e: DEMO-1` failed at "Arrived at restaurant": the server said the rider was 713 m away while the app showed 1 m. It had passed 4 runs before.
+- Exact error: trace: `POST /rider/location` → 422 `{"code":"LOCATION_REJECTED","details":{"reason":"TELEPORT"}}` for every ping between 20:11:07 and 20:11:28; the first accepted ping had `speedMps: 0, accuracyM: 8` (the simulated-movement source).
+- Reproduction: rider app in a dev build (simulate is the default source) → "Go online" → switch the source to Phone GPS within a moment.
+- Hypotheses: 1) the simulator source sent one ping (800 m south of the target) before the switch, so real GPS 1.1 km away looked like > 120 km/h for ~30 s (confirmed from the request bodies in the trace). 2) validation bug (refuted: the server correctly rejected an implied jump of > 30 m/s).
+- Root cause: the location source could only be chosen after going online, so the default source always ran first. Real riders switching source would also be rejected for ~30 s.
+- Fix: the source selector is shown before going online (`features/rider/RiderHome.tsx`); the e2e specs choose GPS first. Server validation unchanged.
+- Regression test: `e2e: DEMO-1 …` / `e2e: DEMO-2 …` now select the source before "Go online" (run 3× green).
+- Lesson: anything that emits data (pings, events) must have its configuration settled before it starts emitting.
+
 ### E015: Rider kept seeing a task after ops reassigned the order
 - Date: 2026-12-05 · Task: R3 review · Area: realtime
 - Symptom: found in review: after `POST /ops/orders/:id/reassign` the previous rider's app kept the task until its 10 s poll.

@@ -56,6 +56,11 @@ Checks: time-based split; leakage test (features computed only from data before 
 - Honest caveat: simulator rain slows every rider uniformly, so "recent city speed" is an unusually clean signal here; real-world gains would be smaller. All data is synthetic.
 - `ML_ETA_ENABLED` stays **false** until the human approves (ai-safety.md).
 
+### Demand model notes (2026-12-06, T32)
+- WAPE on the 2 test days, forecasting every 15 min: seasonal naive 41.8 % → model 18.5 % at h=1, 41.9 % → 20.0 % at h=4 → **target met**.
+- Why the baseline is weak here: per-zone 15-min counts are small (Poisson noise), and one test day is a Saturday (×1.25 demand) compared with "same slot yesterday" on a Friday. The model's rolling means and day-of-week feature handle both. Synthetic data.
+- Display-only use (ops heatmap + suggestions), so no feature flag; the model never changes dispatch.
+
 ## 4. Dispatch strategy eval (simulator)
 `make compare SCENARIO=<s> SEEDS=5` for `normal`, `dinner-spike`, `rider-shortage`.
 Hypotheses (to be **measured, not assumed**): SMART reduces avg food wait and rider wait at restaurant vs NEAREST, with p90 delivery time not worse. Report whatever happens, including if SMART loses on a metric; then explain why.

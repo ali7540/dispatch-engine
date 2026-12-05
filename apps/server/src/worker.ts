@@ -5,6 +5,7 @@ import type { AppDeps } from './deps.ts';
 import { startConsumer } from './events/consumer.ts';
 import { startRelayLoop } from './events/relay.ts';
 import { RECONCILE_INTERVAL_MS, createReconciler } from './jobs/reconciler.ts';
+import { ML_REFRESH_MS, createDemandService } from './modules/demand/service.ts';
 import { sweepStaleRiders } from './jobs/sweeper.ts';
 import { historySamplerHandler } from './modules/riders/history-sampler.ts';
 import { keys } from './redis/keys.ts';
@@ -39,6 +40,11 @@ export function buildWorker(deps: AppDeps): Worker {
   const runReconcile = () => void reconcile().catch((err) => deps.logger.error({ err }, 'reconciler failed'));
   runReconcile(); // at start: repairs drift left by a crash of the previous worker
   const reconcileTimer = setInterval(runReconcile, RECONCILE_INTERVAL_MS);
+  // ml-refresh (T32): demand forecasts for the ops map, every 5 min; never blocks dispatch.
+  const demand = createDemandService(deps);
+  const runRefresh = () => void demand.refresh().catch((err) => deps.logger.warn({ err }, 'ml-refresh failed'));
+  runRefresh();
+  const refreshTimer = setInterval(runRefresh, ML_REFRESH_MS);
   const stops = [
     startRelayLoop(deps),
     startConsumer(
@@ -60,6 +66,7 @@ export function buildWorker(deps: AppDeps): Worker {
     async stop() {
       clearInterval(sweep);
       clearInterval(reconcileTimer);
+      clearInterval(refreshTimer);
       await Promise.all(stops.map((s) => s()));
     },
   };

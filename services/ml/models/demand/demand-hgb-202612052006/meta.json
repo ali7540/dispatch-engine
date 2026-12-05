@@ -1,0 +1,88 @@
+{
+  "version": "demand-hgb-202612052006",
+  "trained_at": "2026-12-05T20:06:46+00:00",
+  "algorithm": "sklearn HistGradientBoostingRegressor (poisson), recursive 4-step",
+  "params": {
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 15
+  },
+  "seed": 11,
+  "features": [
+    "hour_sin",
+    "hour_cos",
+    "dow",
+    "is_weekend",
+    "zone",
+    "lag_1",
+    "lag_2",
+    "lag_4",
+    "lag_96",
+    "lag_672",
+    "rolling_mean_4",
+    "rolling_mean_96"
+  ],
+  "zones": [
+    "0193b000-0000-7000-8000-0000000f4241",
+    "0193b000-0000-7000-8000-0000000f4242",
+    "0193b000-0000-7000-8000-0000000f4243",
+    "0193b000-0000-7000-8000-0000000f4244",
+    "0193b000-0000-7000-8000-0000000f4245",
+    "0193b000-0000-7000-8000-0000000f4246",
+    "0193b000-0000-7000-8000-0000000f4247",
+    "0193b000-0000-7000-8000-0000000f4248",
+    "0193b000-0000-7000-8000-0000000f4249",
+    "0193b000-0000-7000-8000-0000000f424a",
+    "0193b000-0000-7000-8000-0000000f424b",
+    "0193b000-0000-7000-8000-0000000f424c"
+  ],
+  "timezone_for_days": "UTC+05:30",
+  "data": {
+    "source": "synthetic: offline simulator (make sim-history), not real-world data",
+    "train_days": [
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11"
+    ],
+    "validation_day": "2026-12-12",
+    "test_days": [
+      "2026-12-13",
+      "2026-12-14"
+    ],
+    "rows": {
+      "train": 6864,
+      "validation": 624,
+      "test": 1248
+    }
+  },
+  "test_wape_by_horizon": {
+    "h1": {
+      "baseline_wape": 41.83,
+      "model_wape": 18.5,
+      "n": 1188
+    },
+    "h2": {
+      "baseline_wape": 41.97,
+      "model_wape": 19.16,
+      "n": 1176
+    },
+    "h3": {
+      "baseline_wape": 41.94,
+      "model_wape": 19.6,
+      "n": 1164
+    },
+    "h4": {
+      "baseline_wape": 41.92,
+      "model_wape": 19.95,
+      "n": 1152
+    }
+  },
+  "size_bytes": 210626
+}

@@ -24,8 +24,8 @@ test('e2e: DEMO-1 full order lifecycle across customer, restaurant, rider, ops',
 
   // Rider goes online with phone GPS, 400 m from the restaurant.
   await signIn(rider, 'rider1@demo.local');
+  await rider.getByRole('combobox').selectOption('gps'); // before going online (E016)
   await rider.getByRole('button', { name: 'Go online' }).click();
-  await rider.getByRole('combobox').selectOption('gps');
   gps.keepAlive();
   await expect(rider.getByText(/Location sent/)).toBeVisible();
 

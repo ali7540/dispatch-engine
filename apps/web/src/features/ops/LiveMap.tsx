@@ -4,12 +4,19 @@ import { useCallback, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { CircleMarker, Polygon, Tooltip } from 'react-leaflet';
-import { TERMINAL_ORDER_STATUSES, type OpsOrderListItem, type OpsRiderDetail, type Zone } from '@de/shared';
+import {
+  TERMINAL_ORDER_STATUSES,
+  type DemandForecastView,
+  type OpsOrderListItem,
+  type OpsRiderDetail,
+  type Zone,
+} from '@de/shared';
 import { Badge, Drawer, ErrorState, LoadingState, MapBase } from '../../components/index.ts';
 import { api } from '../../lib/api-client.ts';
 import { formatPaise, formatTime, humanize } from '../../lib/format.ts';
 import { fromGeoJson, toLeaflet } from '../../lib/geo.ts';
 import { qk } from '../../lib/query-keys.ts';
+import { DEMAND_RAMP, demandColor } from './demand.ts';
 import { RIDER_COLORS, RidersLayer } from './RidersLayer.tsx';
 
 function RiderDrawerBody({ riderId }: { riderId: string }) {
@@ -64,6 +71,15 @@ export function LiveMap() {
     refetchInterval: 10_000,
   });
   const active = (orders.data?.items ?? []).filter((o) => !TERMINAL_ORDER_STATUSES.includes(o.status));
+  const [showDemand, setShowDemand] = useState(true);
+  const demand = useQuery({
+    queryKey: qk.demand,
+    queryFn: () => api.get<DemandForecastView>('/ops/demand/forecast?horizonMin=60'),
+    refetchInterval: 60_000,
+  });
+  const forecastByZone = new Map((demand.data?.zones ?? []).map((z) => [z.zoneId, z]));
+  const maxForecast = Math.max(0, ...(demand.data?.zones ?? []).map((z) => z.predictedTotal));
+  const suggestions = (demand.data?.zones ?? []).filter((z) => z.suggestion);
 
   return (
     <section aria-labelledby="map-heading" className="grid gap-3">
@@ -84,15 +100,26 @@ export function LiveMap() {
         </ul>
       </div>
       <MapBase zoom={12} className="h-[70vh] w-full rounded-xl">
-        {(zones.data ?? []).map((z) => (
-          <Polygon
-            key={z.id}
-            positions={(z.boundary.coordinates[0] ?? []).map((pt) => toLeaflet(fromGeoJson(pt)))}
-            pathOptions={{ color: '#57534e', weight: 1, fillOpacity: 0.03 }}
-          >
-            <Tooltip sticky>{z.name}</Tooltip>
-          </Polygon>
-        ))}
+        {(zones.data ?? []).map((z) => {
+          const f = forecastByZone.get(z.id);
+          return (
+            <Polygon
+              key={z.id}
+              positions={(z.boundary.coordinates[0] ?? []).map((pt) => toLeaflet(fromGeoJson(pt)))}
+              pathOptions={{
+                color: '#57534e',
+                weight: 1,
+                fillColor: showDemand && f ? demandColor(f.predictedTotal, maxForecast) : '#57534e',
+                fillOpacity: showDemand && f ? 0.45 : 0.03,
+              }}
+            >
+              <Tooltip sticky>
+                {z.name}
+                {f && ` · ${f.predictedTotal} orders forecast · ${f.availableRiders} idle riders`}
+              </Tooltip>
+            </Polygon>
+          );
+        })}
         {active.map((o) => (
           <CircleMarker
             key={o.id}
@@ -109,6 +136,43 @@ export function LiveMap() {
         ))}
         <RidersLayer onSelect={setRiderId} onCount={onCount} />
       </MapBase>
+      <section
+        aria-labelledby="demand-heading"
+        className="grid gap-2 rounded-xl border border-line bg-surface p-4 text-sm"
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 id="demand-heading" className="font-semibold">
+            Demand next 60 min
+          </h2>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={showDemand} onChange={(e) => setShowDemand(e.target.checked)} />
+            Show on map
+          </label>
+          <span className="text-muted">
+            {demand.data?.modelVersion
+              ? `model ${demand.data.modelVersion}, updated ${demand.data.generatedAt ? formatTime(demand.data.generatedAt) : '—'}`
+              : 'no forecast yet (the worker refreshes every 5 min)'}
+          </span>
+          <span aria-hidden className="ml-auto flex items-center gap-1 text-xs text-muted">
+            0
+            {DEMAND_RAMP.map((c) => (
+              <span key={c} className="h-3 w-4" style={{ background: c }} />
+            ))}
+            {Math.round(maxForecast)} orders
+          </span>
+        </div>
+        {suggestions.length === 0 ? (
+          <p className="text-muted">No zone is short of riders for the forecast.</p>
+        ) : (
+          <ul aria-label="Repositioning suggestions" className="grid gap-1">
+            {suggestions.map((z) => (
+              <li key={z.zoneId} className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
+                {z.suggestion!.message} <span className="text-amber-800">(advice only; nothing is moved)</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <Drawer open={riderId !== null} title="Rider" onClose={() => setRiderId(null)}>
         {riderId && <RiderDrawerBody riderId={riderId} />}
       </Drawer>

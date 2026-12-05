@@ -430,7 +430,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC4 `/predict/eta` p95 ≤ 50 ms for 50 items (paste measurement).
 
 ### T32: Demand forecast and repositioning suggestions
-- [ ] Done
+- [x] Done (verified 2026-12-06: `make check` + e2e green)
+- **Evidence:** AC1 `evals/ml/results.md` demand rows via `make ml-eval` (h1 41.83 → 18.5 %, h2 41.97 → 19.16, h3 41.94 → 19.6, h4 41.92 → 19.95; target met); model `demand-hgb-202612052006` (211 KB); leakage test `test_features.py > test_demand_forecast_never_reads_the_current_or_future_buckets`. AC2 `apps/server/test/integration/demand.test.ts > forecast > job stores forecasts idempotently per bucket and model version`. AC3 `suggestions (AC3) > a zone whose forecast exceeds its idle riders gets a suggestion naming a donor zone; nothing is moved` (+ 403/400). Web: demand heatmap on the live map (single-hue scale, tooltip with forecast + idle riders) and a suggestions panel marked "advice only".
 - **Depends on:** T31, T28
 - **Read:** ML_PIPELINE §4 · PRD FR-OPS-5 · API §7 forecast
 - **Build:** `train_demand.py` + eval; `ml-refresh` job storing `demand_forecasts`; `/ops/demand/forecast`; heatmap layer + suggestions panel.

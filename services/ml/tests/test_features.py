@@ -78,3 +78,31 @@ def test_city_speed_only_counts_the_last_60_minutes() -> None:
     ]
     df = frame(rows).set_index("order_id")
     assert abs(df.loc["q", "city_speed_60m"] - df.loc["new", "road_m"] / 300) < 1e-9
+
+
+def test_demand_forecast_never_reads_the_current_or_future_buckets() -> None:
+    """T32 leakage: changing anything at or after the current bucket does not change the forecast."""
+    from datetime import UTC, datetime, timedelta
+
+    import numpy as np
+    import numpy.typing as npt
+
+    from app.demand_model import recursive_forecast
+
+    class Echo:
+        """Fake model: predicts its lag_1 + lag_96 feature, so any leak would show in the output."""
+
+        def predict(self, x: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+            return np.nan_to_num(x[:, 5]) + np.nan_to_num(x[:, 8])
+
+    as_of = datetime(2026, 12, 3, 12, 7, tzinfo=UTC)
+    start = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    past = {start + i * timedelta(minutes=15): float(i % 7) for i in range(200)}
+    clean = {t: v for t, v in past.items() if t + timedelta(minutes=15) <= as_of}
+    leaky = {**clean, **{t: 999.0 for t in past if t + timedelta(minutes=15) > as_of}}
+    a = recursive_forecast(Echo(), {"z": clean}, {"z": 0.0}, as_of, 4)
+    b = recursive_forecast(Echo(), {"z": leaky}, {"z": 0.0}, as_of, 4)
+    assert a == b
+    assert [t for t, _ in a["z"]] == [datetime(2026, 12, 3, 12, 15 * k, tzinfo=UTC) for k in (1, 2, 3)] + [
+        datetime(2026, 12, 3, 13, 0, tzinfo=UTC)
+    ]

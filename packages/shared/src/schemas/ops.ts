@@ -278,3 +278,37 @@ export const EtaAccuracy = z.object({
   ),
 });
 export type EtaAccuracy = z.infer<typeof EtaAccuracy>;
+
+// ---------- T32: demand forecast + repositioning suggestions ----------
+export const DemandForecastQuery = z.strictObject({
+  horizonMin: z.coerce
+    .number()
+    .int()
+    .refine((v) => [15, 30, 45, 60].includes(v), 'horizonMin: 15, 30, 45 or 60')
+    .default(60),
+});
+
+export const DemandForecastView = z.object({
+  generatedAt: IsoDateTime.nullable(),
+  modelVersion: z.string().nullable(),
+  horizonMin: z.number().int(),
+  zones: z.array(
+    z.object({
+      zoneId: Uuid,
+      zoneName: z.string(),
+      buckets: z.array(z.object({ start: IsoDateTime, predicted: z.number() })),
+      predictedTotal: z.number(),
+      availableRiders: z.number().int(),
+      /** Display-only advice; nothing is moved automatically (PRD FR-OPS-5). */
+      suggestion: z
+        .object({
+          shortfallRiders: z.number().int(),
+          fromZoneId: Uuid.nullable(),
+          fromZoneName: z.string().nullable(),
+          message: z.string(),
+        })
+        .nullable(),
+    }),
+  ),
+});
+export type DemandForecastView = z.infer<typeof DemandForecastView>;
