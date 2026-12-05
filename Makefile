@@ -71,7 +71,7 @@ test: test-up ## Unit + integration tests
 check: lint typecheck test ## Everything that must be green before a commit
 
 # ---- Later phases (implemented in the task shown) ----
-test-e2e: ## Browser smoke tests (needs make dev running; first time: npx playwright install chromium)
+test-e2e: test-up ## Browser e2e on its own stack (test DB, API :3100, web :5174); first time: npx playwright install chromium
 	npm run e2e -w @de/web
 test-ml: ; @echo "not implemented yet (T30)"
 sim: ## live simulation against the running API (SCENARIO, RIDERS, MINUTES, PREP)

@@ -15,7 +15,10 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:int": "vitest run --project integration",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "e2e:prepare": "tsx --env-file=../../.env.test src/entrypoints/e2e-prepare.ts",
+    "e2e:api": "tsx --env-file=../../.env.test src/entrypoints/api.ts",
+    "e2e:worker": "tsx --env-file=../../.env.test src/entrypoints/worker.ts"
   },
   "dependencies": {
     "@de/shared": "*",

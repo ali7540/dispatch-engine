@@ -1,25 +1,17 @@
 // T23 AC2: each demo role lands in its own area; a wrong-role URL redirects back home.
 import { expect, test } from '@playwright/test';
-
-const PASSWORD = process.env['SEED_PASSWORD'] ?? '';
+import { signIn } from './helpers.ts';
 
 const ROLES = [
-  { email: 'customer1@demo.local', home: '/customer', heading: 'Restaurants', foreign: '/ops' },
-  { email: 'restaurant1@demo.local', home: '/restaurant', heading: 'Order queue', foreign: '/customer' },
-  { email: 'rider1@demo.local', home: '/rider', heading: 'Shift', foreign: '/restaurant' },
+  { email: 'customer4@demo.local', home: '/customer', heading: 'Restaurants near you', foreign: '/ops' },
+  { email: 'restaurant1@demo.local', home: '/restaurant', heading: 'Orders', foreign: '/customer' },
+  { email: 'rider4@demo.local', home: '/rider', heading: 'Shift', foreign: '/restaurant' },
   { email: 'ops1@demo.local', home: '/ops', heading: 'Live map', foreign: '/rider' },
 ];
 
-test.beforeAll(() => {
-  if (!PASSWORD) throw new Error('Set SEED_PASSWORD (same as in .env) to run the e2e tests');
-});
-
 for (const r of ROLES) {
   test(`${r.email} lands on ${r.home}; ${r.foreign} redirects back`, async ({ page }) => {
-    await page.goto('/login');
-    await page.getByLabel('Email').fill(r.email);
-    await page.getByLabel('Password').fill(PASSWORD);
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await signIn(page, r.email);
     await expect(page).toHaveURL(new RegExp(`${r.home}$`));
     await expect(page.getByRole('heading', { name: r.heading })).toBeVisible();
 

@@ -385,7 +385,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 Analytics queries use indexes (EXPLAIN pasted for summary query over 100k fixture orders).
 
 ### T29: E2E cross-role flows
-- [ ] Done
+- [~] Code complete 2026-12-05; first run pending (needs `npx playwright install chromium`)
+- **Build so far:** `apps/web/playwright.config.ts` starts its own stack from `.env.test` (`e2e:prepare` resets + seeds the TEST DB and writes `e2e/.fixture.json`; API :3100 + worker with `DISPATCH_OFFER_TTL_SEC=5`; Vite :5174); OSM tiles blocked; riders move through Playwright geolocation emulation (≤ 19 m/s, keep-alive so GPS stays fresh). Specs: `01-cancel` (AC3), `02-demo1` (AC1 + T24 AC2, T25 AC1, T26 AC3/AC4, T27 AC2), `03-demo2` (AC2 + T27 AC3), `04-login-roles` (T23 AC2/AC3). Mobile rider contexts are 360×740.
 - **Depends on:** T24, T25, T26, T27
 - **Read:** TESTING §1, §5 · PRD §4 (DEMO-1, -2)
 - **Build:** Playwright projects (desktop + mobile), test-stack startup script, fixtures logging in 4 roles in separate contexts.
