@@ -2,6 +2,7 @@
 // can swap any piece (fixed clock, test DB, fake clients) — docs/TESTING.md §3.
 import type { Pool } from 'pg';
 import type { Redis } from 'ioredis';
+import type { MlClient } from './clients/ml/types.ts';
 import type { Logger } from './config/logger.ts';
 import type { Settings } from './config/settings.ts';
 import type { JobScheduler } from './jobs/scheduler.ts';
@@ -21,4 +22,6 @@ export interface AppDeps {
   jobs: JobScheduler;
   /** Called by the order lifecycle (accept → schedule dispatch, cancel → withdraw). */
   dispatchScheduler: DispatchScheduler;
+  /** ML service client (ETA, demand). Never throws; falls back to the baselines (ADR-0008). */
+  ml: MlClient;
 }

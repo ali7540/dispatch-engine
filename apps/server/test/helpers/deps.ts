@@ -4,6 +4,7 @@
 //   beforeEach(() => t.reset());
 //   afterAll(() => t.close());
 //   await request(t.app).get('/healthz')
+import { FakeMlClient } from '../../src/clients/ml/fake-ml-client.ts';
 import type { Express } from 'express';
 import type { Pool } from 'pg';
 import { buildApp } from '../../src/app.ts';
@@ -82,6 +83,7 @@ export async function createTestContext(
     metrics: createMetrics(false),
     jobs,
     dispatchScheduler: scheduler,
+    ml: new FakeMlClient(),
     ...overrides,
   };
   if (opts.realDispatch) deps.dispatchScheduler = createDispatchScheduler(jobs, () => engineFor(deps));

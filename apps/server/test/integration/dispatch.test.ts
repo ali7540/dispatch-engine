@@ -3,6 +3,10 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { engineFor } from '../../src/bootstrap.ts';
+import { FakeMlClient } from '../../src/clients/ml/fake-ml-client.ts';
+import { HttpMlClient } from '../../src/clients/ml/http-ml-client.ts';
+import type { AppDeps } from '../../src/deps.ts';
+import { baselineEtaSec } from '../../src/domain/ml-baselines.ts';
 import { MAX_ATTEMPTS } from '../../src/domain/dispatch/config.ts';
 import { jobIds } from '../../src/jobs/scheduler.ts';
 import { uuidv7 } from '../../src/lib/ids.ts';
@@ -295,5 +299,54 @@ describe('accept / decline / expiry (T16)', () => {
     expect(res.body).toMatchObject({ id: s.offer.id, orderId: s.orderId });
     expect(res.body.drop).toBeUndefined();
     expect(res.body.dropArea.approxDistanceM % 100).toBe(0);
+  });
+});
+
+describe('ML ETA (T30)', () => {
+  /** Runs `fn` with ML_ETA_ENABLED on and the given client, then restores both. */
+  async function withMl(ml: AppDeps['ml'], fn: () => Promise<void>) {
+    const saved = { settings: t.deps.settings, ml: t.deps.ml };
+    t.deps.settings = { ...t.deps.settings, mlEtaEnabled: true };
+    t.deps.ml = ml;
+    try {
+      await fn();
+    } finally {
+      Object.assign(t.deps, saved);
+    }
+  }
+
+  it('flag on: pickup ETAs come from the model and the decision records its version', async () => {
+    const fake = new FakeMlClient('eta-test-v7', 1.5);
+    await withMl(fake, async () => {
+      const r = await makeRestaurant(t);
+      const rider = await makeOnlineRider(t, north(MG_ROAD, 800));
+      const { orderId, dispatchAt } = await acceptedOrder(t, r);
+      await runAt(dispatchAt, [{ id: rider.id, at: north(MG_ROAD, 800) }]);
+      const [d] = await dispatchRepo.decisionsForOrder(t.deps.db, orderId);
+      expect(d!.modelVersions.eta).toBe('eta-test-v7');
+      expect(fake.etaCalls).toHaveLength(1);
+      expect(d!.candidates[0]!.etaPickupSec).toBe(Math.round(baselineEtaSec(fake.etaCalls[0]![0]!) * 1.5));
+    });
+  });
+
+  it('dispatch > works with ML service down (unreachable service → heuristic, offer still sent)', async () => {
+    const down = new HttpMlClient({
+      baseUrl: 'http://127.0.0.1:9', // nothing listens on the discard port
+      token: 'test-ml-token',
+      timeoutMs: 150,
+      clock: t.clock,
+      metrics: t.deps.metrics,
+      logger: t.deps.logger,
+    });
+    await withMl(down, async () => {
+      const r = await makeRestaurant(t);
+      const rider = await makeOnlineRider(t, north(MG_ROAD, 800));
+      const { orderId, dispatchAt } = await acceptedOrder(t, r);
+      await runAt(dispatchAt, [{ id: rider.id, at: north(MG_ROAD, 800) }]);
+      const offer = await pending(orderId);
+      expect(offer?.riderId).toBe(rider.id);
+      const [d] = await dispatchRepo.decisionsForOrder(t.deps.db, orderId);
+      expect(d).toMatchObject({ outcome: 'OFFERED', modelVersions: { eta: 'heuristic' } });
+    });
   });
 });

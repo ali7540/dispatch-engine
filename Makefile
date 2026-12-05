@@ -5,8 +5,11 @@ SHELL := /bin/bash
 export POSTGIS_IMAGE := $(shell ./infra/scripts/postgis-image.sh 2>/dev/null || echo postgis/postgis:17-3.5)
 TEST_COMPOSE := docker compose -f docker-compose.test.yml
 SERVER := npm run --workspace @de/server
+ML_VENV := services/ml/.venv
+PYTHON312 ?= python3.12
+ML := cd services/ml && .venv/bin
 
-.PHONY: help setup up down logs migrate seed dev dev-api dev-worker dev-web lint typecheck test test-unit test-int \
+.PHONY: help setup up down logs migrate seed dev dev-api dev-worker dev-web dev-ml lint typecheck test test-unit test-int \
         test-up test-down test-db-reset check test-e2e test-ml sim compare loadtest eval ml-export ml-train-eta \
         ml-train-demand ml-eval seed-eval sim-history
 
@@ -16,6 +19,8 @@ help: ## List targets
 setup: ## Install deps, create .env from example
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example — edit secrets before production use")
 	npm install
+	@test -d $(ML_VENV) || $(PYTHON312) -m venv $(ML_VENV)
+	$(ML_VENV)/bin/pip install -q -r services/ml/requirements-dev.txt
 	@echo "PostGIS image for this machine: $(POSTGIS_IMAGE)"
 
 up: ## Start dev postgres + redis
@@ -45,11 +50,13 @@ dev-api: ## Run only the API
 dev-worker: ## Run only the worker
 	$(SERVER) dev:worker
 
-lint: ## ESLint + Prettier check
+lint: ## ESLint + Prettier + ruff
 	npm run lint
+	$(ML)/ruff check app tests training && .venv/bin/ruff format --check app tests training
 
-typecheck: ## TypeScript checks for all workspaces
+typecheck: ## TypeScript checks for all workspaces + mypy --strict for the ML service
 	npm run typecheck
+	$(ML)/mypy app training
 
 test-up: ## Start throwaway test postgres (5433) + redis (6380)
 	$(TEST_COMPOSE) up -d --wait
@@ -68,12 +75,16 @@ test-int: test-up ## Integration tests against the test containers
 test: test-up ## Unit + integration tests
 	npm run test
 
-check: lint typecheck test ## Everything that must be green before a commit
+check: lint typecheck test test-ml ## Everything that must be green before a commit
 
 # ---- Later phases (implemented in the task shown) ----
 test-e2e: test-up ## Browser e2e on its own stack (test DB, API :3100, web :5174); first time: npx playwright install chromium
 	npm run e2e -w @de/web
-test-ml: ; @echo "not implemented yet (T30)"
+test-ml: ## ML service tests (pytest: contracts, baselines parity, features, leakage)
+	$(ML)/python -m pytest -q
+
+dev-ml: ## Run the ML service on :8001 (reads ML_SERVICE_TOKEN from .env)
+	$(ML)/uvicorn app.server:app --port 8001 --env-file ../../.env
 sim: ## live simulation against the running API (SCENARIO, RIDERS, MINUTES, PREP)
 	npm run live -w @de/simulator -- --scenario $(or $(SCENARIO),normal) --riders $(or $(RIDERS),200) --minutes $(or $(MINUTES),25) --prep $(or $(PREP),5-10)
 compare: ## offline NEAREST vs SMART reports into reports/ (SCENARIOS, SEEDS)

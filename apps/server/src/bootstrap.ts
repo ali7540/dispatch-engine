@@ -1,6 +1,8 @@
 // Creates the REAL dependencies from settings (used by entrypoints). Tests use test/helpers/deps.ts instead.
 import { createLogger } from './config/logger.ts';
 import { loadSettings, type Settings } from './config/settings.ts';
+import { baselineMlClient } from './clients/ml/baseline-ml-client.ts';
+import { HttpMlClient } from './clients/ml/http-ml-client.ts';
 import { createPool } from './db/pool.ts';
 import type { AppDeps } from './deps.ts';
 import { JobScheduler } from './jobs/scheduler.ts';
@@ -17,6 +19,18 @@ export function createRealDeps(settings: Settings = loadSettings()): AppDeps {
   const redis = createRedis(settings.redisUrl);
   redis.on('error', (err) => logger.error({ err }, 'redis error'));
   const jobs = new JobScheduler(redis, systemClock, logger);
+  const metrics = createMetrics();
+  const ml =
+    settings.mlServiceUrl && settings.mlServiceToken
+      ? new HttpMlClient({
+          baseUrl: settings.mlServiceUrl,
+          token: settings.mlServiceToken,
+          timeoutMs: settings.mlTimeoutMs,
+          clock: systemClock,
+          metrics,
+          logger,
+        })
+      : baselineMlClient;
   const deps: AppDeps = {
     settings,
     db,
@@ -24,9 +38,10 @@ export function createRealDeps(settings: Settings = loadSettings()): AppDeps {
     clock: systemClock,
     rng: systemRng,
     logger,
-    metrics: createMetrics(),
+    metrics,
     jobs,
     dispatchScheduler: createDispatchScheduler(jobs, () => engineFor(deps)),
+    ml,
   };
   return deps;
 }

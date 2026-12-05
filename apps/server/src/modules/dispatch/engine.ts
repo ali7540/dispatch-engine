@@ -12,7 +12,16 @@ import {
   MAX_AUTO_RETRIES,
   NO_CANDIDATE_RETRY_SEC,
 } from '../../domain/dispatch/config.ts';
-import { acceptanceProbability, heuristicEtaSec, istHourOf, speedFor } from '../../domain/dispatch/estimates.ts';
+import {
+  acceptanceProbability,
+  heuristicEtaSec,
+  istDowOf,
+  istHourOf,
+  speedFor,
+} from '../../domain/dispatch/estimates.ts';
+import { HEURISTIC_VERSION } from '../../clients/ml/types.ts';
+import type { RiderCandidate } from '../../domain/dispatch/types.ts';
+import type { LatLng } from '../../domain/geo.ts';
 import { decisionRecord } from '../../domain/dispatch/explain.ts';
 import { rankCandidates } from '../../domain/dispatch/scoring.ts';
 import type { OrderToDispatch } from '../../domain/dispatch/types.ts';
@@ -64,6 +73,20 @@ export function createDispatchEngine(deps: AppDeps) {
   }
 
   /** Re-run dispatch for an order as soon as the worker picks it up. */
+  /** Pickup ETA per candidate: the ML service when ML_ETA_ENABLED (flag stays off until EVAL passes), else none. */
+  async function pickupEtas(
+    riders: readonly RiderCandidate[],
+    pickup: LatLng,
+    now: Date,
+  ): Promise<{ byRider: Map<string, number>; modelVersion: string }> {
+    if (!deps.settings.mlEtaEnabled || riders.length === 0)
+      return { byRider: new Map(), modelVersion: HEURISTIC_VERSION };
+    const hour = istHourOf(now);
+    const dow = istDowOf(now);
+    const res = await deps.ml.predictEta(riders.map((r) => ({ from: r.position, to: pickup, hour, dow })));
+    return { byRider: new Map(riders.map((r, i) => [r.riderId, res.seconds[i]!])), modelVersion: res.modelVersion };
+  }
+
   const scheduleAttempt = (orderId: string, delaySec = 0, data: Record<string, unknown> = {}) =>
     jobs.schedule(
       'dispatch-attempt',
@@ -143,8 +166,10 @@ export function createDispatchEngine(deps: AppDeps) {
     const { eligible, radiusM, considered } = await searchEligible(db, redis, target, now.getTime());
     const dropKm = roadKm(order.pickup, order.drop);
     const speed = speedFor(istHourOf(now));
+    // Pickup ETAs: the ML model when enabled (one batch call, never throws), else the heuristic (ADR-0008).
+    const eta = await pickupEtas(eligible, order.pickup, now);
     const ranked = rankCandidates(config.strategy, eligible, target, now, config.weights, (r) => ({
-      etaPickupSec: heuristicEtaSec(r.position, order!.pickup, speed),
+      etaPickupSec: eta.byRider.get(r.riderId) ?? heuristicEtaSec(r.position, order!.pickup, speed),
       pAccept: acceptanceProbability({
         rate7d: r.acceptanceRate7d,
         pickupKm: (haversineM(r.position, order!.pickup) * 1.35) / 1000,
@@ -180,7 +205,7 @@ export function createDispatchEngine(deps: AppDeps) {
           chosenRiderId: chosen?.riderId ?? null,
           outcome,
           weights: config.weights,
-          modelVersions: { eta: 'heuristic', acceptance: 'heuristic' },
+          modelVersions: { eta: eta.modelVersion, acceptance: 'heuristic' },
           candidates: decisionRecord(ranked),
         });
         if (!chosen) return;

@@ -13,6 +13,8 @@ export interface Metrics {
   offers: Counter<'outcome'>;
   riderStateRepairs: Counter;
   socketEmits: Counter<'event'>;
+  mlCallDuration: Histogram<'endpoint' | 'outcome'>;
+  mlFallbacks: Counter<'endpoint' | 'reason'>;
 }
 
 export function createMetrics(collectDefaults = true): Metrics {
@@ -72,6 +74,19 @@ export function createMetrics(collectDefaults = true): Metrics {
       name: 'socket_emits_total',
       help: 'Socket.IO events emitted by type',
       labelNames: ['event'],
+      registers: [registry],
+    }),
+    mlCallDuration: new Histogram({
+      name: 'ml_call_duration_seconds',
+      help: 'ML service calls by endpoint and outcome (ok, error, timeout) — ML_PIPELINE §6',
+      labelNames: ['endpoint', 'outcome'],
+      buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5],
+      registers: [registry],
+    }),
+    mlFallbacks: new Counter({
+      name: 'ml_fallback_total',
+      help: 'Predictions answered by the heuristic instead of the ML service, by reason',
+      labelNames: ['endpoint', 'reason'],
       registers: [registry],
     }),
   };

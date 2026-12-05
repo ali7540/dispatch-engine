@@ -6,6 +6,9 @@ const IST_OFFSET_MIN = 330;
 /** Local (IST) hour 0–23 of an instant. The city runs on IST whatever the server's time zone. */
 export const istHourOf = (d: Date): number => Math.floor(((d.getTime() / 60_000 + IST_OFFSET_MIN) % 1440) / 60);
 
+/** Local (IST) day of week, 0 = Monday … 6 = Sunday (ML features). */
+export const istDowOf = (d: Date): number => (new Date(d.getTime() + IST_OFFSET_MIN * 60_000).getUTCDay() + 6) % 7;
+
 /** Zone/hour speed table can be passed in later; default 5.5 m/s, peak hours slower. */
 export function speedFor(hourOfDay: number): number {
   const peak = (hourOfDay >= 12 && hourOfDay < 14) || (hourOfDay >= 19 && hourOfDay < 22);

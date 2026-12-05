@@ -38,6 +38,12 @@ const EnvSchema = z.object({
   DISPATCH_OFFER_TTL_SEC: z.coerce.number().int().min(3).max(120).default(20),
   SEED_PASSWORD: z.string().min(8).optional(),
   SIM_ENABLED: bool.default(false),
+
+  // ML service (ADR-0008, ML_PIPELINE §6). Optional: without it dispatch uses the heuristic ETA.
+  ML_SERVICE_URL: z.url().optional(),
+  ML_SERVICE_TOKEN: z.string().min(8).optional(),
+  ML_TIMEOUT_MS: z.coerce.number().int().min(10).max(5000).default(150), // ai-safety.md: 150 ms
+  ML_ETA_ENABLED: bool.default(false), // 👤 only after the EVAL target is met
 });
 
 export type Settings = Readonly<{
@@ -63,6 +69,10 @@ export type Settings = Readonly<{
   offerTtlSec: number;
   seedPassword: string | undefined;
   simEnabled: boolean;
+  mlServiceUrl: string | undefined;
+  mlServiceToken: string | undefined;
+  mlTimeoutMs: number;
+  mlEtaEnabled: boolean;
 }>;
 
 export class ConfigError extends Error {}
@@ -123,6 +133,10 @@ export function loadSettings(env: Record<string, string | undefined> = process.e
     offerTtlSec: e.DISPATCH_OFFER_TTL_SEC,
     seedPassword: e.SEED_PASSWORD,
     simEnabled: e.SIM_ENABLED,
+    mlServiceUrl: e.ML_SERVICE_URL,
+    mlServiceToken: e.ML_SERVICE_TOKEN,
+    mlTimeoutMs: e.ML_TIMEOUT_MS,
+    mlEtaEnabled: e.ML_ETA_ENABLED,
   });
 }
 
@@ -134,6 +148,7 @@ export function redacted(s: Settings): Record<string, unknown> {
     jwtSecret: '***',
     metricsToken: s.metricsToken ? '***' : undefined,
     seedPassword: s.seedPassword ? '***' : undefined,
+    mlServiceToken: s.mlServiceToken ? '***' : undefined,
     databaseUrl: maskUrl(s.databaseUrl),
     databaseUrlMigrate: maskUrl(s.databaseUrlMigrate),
     databaseUrlCopilotRo: maskUrl(s.databaseUrlCopilotRo),

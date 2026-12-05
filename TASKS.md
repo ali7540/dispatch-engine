@@ -405,7 +405,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 ## Phase 4: ML, AI, hardening, delivery
 
 ### T30: ML service skeleton and Node client
-- [ ] Done
+- [x] Done (verified 2026-12-06: `make check` green incl. `make test-ml`)
+- **Evidence:** AC1 `services/ml/tests/test_api.py` (`test_predict_eta_contract`, `test_predict_demand_contract`, `test_token_required_on_both_endpoints`, `test_validation`, health) — 8 passed; it also caught a real contract bug (pydantic aliased `rider_speed7d` as `riderSpeed7D`). AC2 `apps/server/test/unit/ml-client.test.ts > ml client > timeout falls back to heuristic and labels model_versions.eta = "heuristic"`. AC3 `ml client > breaker opens after 5 failures and closes after cooldown` (+ failed half-open trial re-opens; spread-out failures don't open). AC4 shared fixture `services/ml/tests/fixtures/eta_parity.json` (100 rows, TS-computed): `baselines > parity …` (TS) and `test_parity_with_typescript_on_100_rows` (Python), both exact. AC5 `dispatch.test.ts > ML ETA (T30) > dispatch > works with ML service down (unreachable service → heuristic, offer still sent)` + flag-on test recording the model version. Live smoke: Node `HttpMlClient` → uvicorn, 50 items × 200 calls p50 0.7 ms / p95 1.6 ms.
 - **Depends on:** T15
 - **Read:** ML_PIPELINE §5–6 · ADR-0008 · ai-safety.md (ML service)
 - **Build:** FastAPI app (`/health`, `/predict/eta`, `/predict/demand` returning baseline predictions for now), settings, token auth, Dockerfile, compose service; Node `HttpMlClient` (timeout, breaker, metrics) + `FakeMlClient`; baseline parity fixture shared by both languages.
