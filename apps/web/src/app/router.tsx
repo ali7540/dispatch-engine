@@ -9,6 +9,8 @@ import { OrdersPage } from '../features/customer/OrdersPage.tsx';
 import { RestaurantPage } from '../features/customer/RestaurantPage.tsx';
 import { TrackingPage } from '../features/customer/TrackingPage.tsx';
 import { Placeholder } from '../features/Placeholder.tsx';
+import { EarningsPage } from '../features/rider/EarningsPage.tsx';
+import { RiderHome } from '../features/rider/RiderHome.tsx';
 import { MenuPage } from '../features/restaurant/MenuPage.tsx';
 import { OrderQueue } from '../features/restaurant/OrderQueue.tsx';
 import { HomeRedirect, RequireRole } from './guards.tsx';
@@ -41,8 +43,8 @@ export const routes: RouteObject[] = [
     { path: 'menu', element: <MenuPage /> },
   ]),
   area('rider', [
-    { index: true, element: <Placeholder title="Shift" task="T26" /> },
-    { path: 'earnings', element: <Placeholder title="Earnings" task="T26" /> },
+    { index: true, element: <RiderHome /> },
+    { path: 'earnings', element: <EarningsPage /> },
   ]),
   area('ops', [
     { index: true, element: <Placeholder title="Live map" task="T27" /> },

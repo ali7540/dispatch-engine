@@ -1,5 +1,5 @@
 // Rider shifts and location ingestion (DISPATCH_ENGINE §2.3, §10). Offers & tasks: Phase 2.
-import type { LocationPing, LocationRejectReason } from '@de/shared';
+import type { LocationPing, LocationRejectReason, RiderShiftState } from '@de/shared';
 import type { AppDeps } from '../../deps.ts';
 import { withTx } from '../../db/pool.ts';
 import { validatePing } from '../../domain/location-validation.ts';
@@ -64,6 +64,25 @@ export function createRiderService(deps: AppDeps) {
   }
 
   return {
+    /** GET /rider/shift (T26): shift from Postgres (the truth), live status and GPS age from Redis. */
+    async shiftState(riderId: string): Promise<RiderShiftState> {
+      await activeRider(riderId);
+      const [shift, state, activeOrders] = await Promise.all([
+        repo.openShift(db, riderId),
+        live.getRiderLive(redis, riderId),
+        repo.activeOrderCount(db, riderId),
+      ]);
+      const nowMs = clock.now().getTime();
+      return {
+        onShift: !!shift,
+        shiftId: shift?.id ?? null,
+        startedAt: shift?.startedAt.toISOString() ?? null,
+        status: shift ? (state?.status ?? 'IDLE') : 'OFFLINE',
+        activeOrders,
+        gpsAgeSec: shift && state?.lastPingAt ? Math.max(0, Math.round((nowMs - state.lastPingAt) / 1000)) : null,
+      };
+    },
+
     async startShift(riderId: string, requestId: string | null) {
       const rider = await activeRider(riderId);
       const current = (await live.getRiderLive(redis, riderId)) ?? null;

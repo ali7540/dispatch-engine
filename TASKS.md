@@ -351,7 +351,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 Screenshots `docs/screenshots/T25-*`.
 
 ### T26: Rider app (mobile web)
-- [ ] Done
+- [~] Code complete 2026-12-05; mobile screenshot (AC4) comes in the Phase 3 test pass
+- **Evidence (so far):** AC1 `apps/web/test/rider.test.tsx > offer card > AC1: the countdown reaches 0 and the card is replaced`. AC2 `AC2: a double tap on Accept sends one request with an Idempotency-Key` (key per offer). AC3 `task card (AC3) > "Picked up" is disabled with the reason until the food is ready` + `a geofence refusal shows the distance`. Server: new `GET /rider/shift` (`riders.test.ts > shift state (T26)`). Location sharing: phone GPS (permission errors shown) or simulated movement toward the current target (dev/demo, `VITE_SIM_MOVEMENT`).
 - **Depends on:** T23
 - **Read:** PRD FR-RID-* · API §6, §5 (task actions) · frontend.md (UX)
 - **Build:** shift toggle, location sharing (geolocation API with permission handling; dev "simulate movement" toggle moving toward the current target), offer card with countdown + accept/decline, task flow with geofence errors, external navigation link (OSM/Google Maps URL), earnings today.

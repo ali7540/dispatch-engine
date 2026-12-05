@@ -13,6 +13,10 @@ export function riderRoutes(deps: AppDeps): Router {
   const riderOnly = [requireAuth(deps), requireRole('rider')];
   const riderId = (req: Parameters<typeof currentUser>[0]) => currentUser(req).id;
 
+  r.get('/rider/shift', ...riderOnly, async (req, res) => {
+    res.json(await svc.shiftState(riderId(req)));
+  });
+
   r.post('/rider/shift/start', ...riderOnly, async (req, res) => {
     res.status(201).json(await svc.startShift(riderId(req), req.requestId));
   });

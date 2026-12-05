@@ -112,6 +112,7 @@ Order = {
 ## 6. Rider
 | Method | Path | Body / Notes |
 |---|---|---|
+| GET | `/rider/shift` | `RiderShiftState = {onShift, shiftId, startedAt, status, activeOrders, gpsAgeSec}`: shift from Postgres, live status and GPS age from Redis (rider app after a reload, T26) |
 | POST | `/rider/shift/start` | → `{shiftId, status:"IDLE"|"BUSY"}` (BUSY when the rider still carries an order from before, e.g. after being swept offline with food in the bag; ERRORS E012). The rider only becomes a dispatch candidate once a fresh ping (GPS age ≤ 30 s) exists (INV-6) |
 | POST | `/rider/shift/end` | Fails with INVALID_TRANSITION if active orders exist |
 | POST | `/rider/location` | `{lat, lng, accuracyM, speedMps?, headingDeg?, recordedAt}` → `204` or 422 LOCATION_REJECTED `{reason}` |
@@ -193,4 +194,5 @@ All payload schemas: `packages/shared/src/events.ts`.
 | Date | Change |
 |---|---|
 | 2026-11-30 | v1 drafted |
+| 2026-12-05 | T26: `GET /rider/shift`; `rider:task-updated` / `rider:offer-cancelled` payload schemas in shared |
 | 2026-12-05 | T24: `OrderTracking` shape; `order:status` / `order:rider-location` payload schemas in `packages/shared` (validated by the web client) |

@@ -8,6 +8,7 @@ export const qk = {
   tracking: (id: string) => ['order', id, 'tracking'] as const,
   myRestaurant: ['restaurant', 'me'] as const,
   restaurantOrders: (status?: string) => ['restaurant', 'orders', status ?? 'all'] as const,
+  riderShift: ['rider', 'shift'] as const,
   riderOffer: ['rider', 'offer'] as const,
   riderTasks: ['rider', 'tasks'] as const,
   riderEarnings: (date: string) => ['rider', 'earnings', date] as const,

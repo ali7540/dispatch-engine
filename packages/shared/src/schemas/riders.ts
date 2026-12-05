@@ -60,3 +60,18 @@ export const Earnings = z.object({
 });
 
 export const RetryDispatchRequest = z.strictObject({ reason: z.string().trim().min(1).max(200) });
+
+// ---------- Phase 3: rider app (T26) ----------
+/** GET /rider/shift: what the rider app needs after a reload. */
+export const RiderShiftState = z.object({
+  onShift: z.boolean(),
+  shiftId: Uuid.nullable(),
+  startedAt: IsoDateTime.nullable(),
+  status: z.enum(RIDER_LIVE_STATUSES),
+  activeOrders: z.number().int(),
+  gpsAgeSec: z.number().int().nullable(),
+});
+export type RiderShiftState = z.infer<typeof RiderShiftState>;
+
+export const RiderTaskUpdatedEvent = z.object({ orderId: Uuid, status: z.enum(ORDER_STATUSES) });
+export const RiderOfferCancelledEvent = z.object({ offerId: Uuid, reason: z.string() });

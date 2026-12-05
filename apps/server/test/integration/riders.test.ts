@@ -63,6 +63,31 @@ describe('shifts', () => {
   });
 });
 
+describe('shift state (T26)', () => {
+  const get = (u: TestUser) => request(t.app).get(api('/rider/shift')).set('authorization', `Bearer ${u.token}`);
+
+  it('off shift → OFFLINE; on shift → IDLE with GPS age after a ping', async () => {
+    const rider = await makeUser(t, 'rider');
+    expect((await get(rider)).body).toMatchObject({
+      onShift: false,
+      shiftId: null,
+      status: 'OFFLINE',
+      gpsAgeSec: null,
+    });
+    await post(rider, '/rider/shift/start');
+    await post(rider, '/rider/location', ping(2000));
+    const res = await get(rider);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ onShift: true, status: 'IDLE', activeOrders: 0, gpsAgeSec: 2 });
+  });
+
+  it('customer → 403, no token → 401', async () => {
+    const customer = await makeUser(t, 'customer');
+    expect((await get(customer)).status).toBe(403);
+    expect((await request(t.app).get(api('/rider/shift'))).status).toBe(401);
+  });
+});
+
 describe('location ingestion', () => {
   it('accepted ping updates GEO + hash in the test Redis and appends to the location stream', async () => {
     const rider = await onShift();
