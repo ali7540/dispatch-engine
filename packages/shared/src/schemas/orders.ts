@@ -69,3 +69,39 @@ export const ListOrdersQuery = z.strictObject({
   cursor: z.string().max(200).optional(),
 });
 export type ListOrdersQuery = z.infer<typeof ListOrdersQuery>;
+
+// ---------- Phase 3: customer tracking (T24) ----------
+/** GET /orders/:id/tracking. `rider` only while ASSIGNED..PICKED_UP (security.md → Privacy). */
+export const OrderTracking = z.object({
+  orderId: Uuid,
+  status: z.enum(ORDER_STATUSES),
+  version: z.number().int(),
+  restaurant: z.object({ name: z.string(), location: LatLng }),
+  drop: LatLng,
+  foodReadyAt: NullableTime,
+  promisedAt: NullableTime,
+  rider: z.object({ firstName: z.string(), location: LatLng.nullable(), lastPingAt: NullableTime }).nullable(),
+  etaToDoorSec: z.number().int().nullable(),
+  timeline: z.array(z.object({ status: z.enum(ORDER_STATUSES), at: IsoDateTime })),
+});
+export type OrderTracking = z.infer<typeof OrderTracking>;
+
+/** Payload of the `order:status` socket event (API §10). */
+export const OrderStatusEvent = z.object({
+  orderId: Uuid,
+  status: z.enum(ORDER_STATUSES),
+  at: z.string().optional(),
+  version: z.number().int(),
+});
+export type OrderStatusEvent = z.infer<typeof OrderStatusEvent>;
+
+/** Payload of the `order:rider-location` socket event (API §10). */
+export const OrderRiderLocationEvent = z.object({
+  orderId: Uuid,
+  lat: z.number(),
+  lng: z.number(),
+  etaToNextStopSec: z.number(),
+  distanceToNextStopM: z.number().optional(),
+  at: z.string(),
+});
+export type OrderRiderLocationEvent = z.infer<typeof OrderRiderLocationEvent>;

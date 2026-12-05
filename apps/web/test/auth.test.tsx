@@ -1,12 +1,11 @@
 // T23 AC3 (token never in web storage) and route guards (AC2's redirect rules, without a browser).
-import { render, screen } from '@testing-library/react';
-import { createMemoryRouter } from 'react-router';
-import { RouterProvider } from 'react-router/dom';
+import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { login, logout } from '../src/lib/auth.ts';
 import { authStore } from '../src/lib/auth-store.ts';
 import { routes } from '../src/app/router.tsx';
 import { USER, mockFetch } from './helpers.ts';
+import { renderRoute } from './render.tsx';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -33,9 +32,7 @@ describe('session storage (AC3)', () => {
 });
 
 function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(<RouterProvider router={router} />);
-  return router;
+  return renderRoute(routes, path).router;
 }
 
 describe('role guards', () => {
@@ -49,7 +46,7 @@ describe('role guards', () => {
   it('wrong role → redirected to their own area', async () => {
     authStore.set({ user: USER.customer, accessToken: 't' });
     const router = renderAt('/ops/orders');
-    expect(await screen.findByRole('heading', { name: 'Restaurants' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Restaurants near you' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/customer');
   });
 

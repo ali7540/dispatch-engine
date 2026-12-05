@@ -16,6 +16,7 @@ import { LIMITS, rateLimit } from '../../lib/rate-limit.ts';
 import { currentUser, requireAuth, requireRole } from '../auth/middleware.ts';
 import { presentOrder } from './presenter.ts';
 import { createOrderService } from './service.ts';
+import { buildTracking } from './tracking.ts';
 
 export function orderRoutes(deps: AppDeps): Router {
   const r = Router();
@@ -52,6 +53,10 @@ export function orderRoutes(deps: AppDeps): Router {
   r.get('/orders/:id', auth, async (req, res) => {
     const user = currentUser(req);
     res.json(presentOrder(await svc.load(parseParams(IdParam, req).id, user), user.role));
+  });
+
+  r.get('/orders/:id/tracking', auth, requireRole('customer', 'ops'), async (req, res) => {
+    res.json(await buildTracking(deps, await svc.load(parseParams(IdParam, req).id, currentUser(req))));
   });
 
   r.post('/orders/:id/cancel', auth, requireRole('customer', 'restaurant', 'ops'), async (req, res) => {

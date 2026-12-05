@@ -88,7 +88,7 @@ Base URL `/api/v1`. JSON, camelCase. Times are ISO-8601 UTC strings. Money is in
 | POST | `/orders` | customer | Idempotency-Key. `{restaurantId, items:[{menuItemId, quantity 1..20}] (1..30), drop:{lat,lng}, dropAddress (≤200), note? (≤200)}` → `201 Order`. Errors: RESTAURANT_CLOSED, ITEM_UNAVAILABLE, OUT_OF_SERVICE_AREA |
 | GET | `/orders?cursor` | customer | Own orders |
 | GET | `/orders/:id` | customer (own), restaurant (own), rider (assigned), ops | `Order` (fields filtered by role) |
-| GET | `/orders/:id/tracking` | customer (own), ops | `{status, rider?:{firstName, location, lastPingAt}, etaToDoorSec?, timeline:[{status, at}]}`; rider shown only in ASSIGNED/AT_PICKUP/PICKED_UP |
+| GET | `/orders/:id/tracking` | customer (own), ops | `OrderTracking = {orderId, status, version, restaurant:{name, location}, drop, foodReadyAt, promisedAt, rider:{firstName, location, lastPingAt}\|null, etaToDoorSec\|null, timeline:[{status, at}]}`; rider only in ASSIGNED/AT_PICKUP/PICKED_UP; ETA uses the hour-of-day speed (falls back to `promisedAt − now` without a live rider) |
 | POST | `/orders/:id/cancel` | customer (PLACED only), restaurant (own, before PICKED_UP), ops | `{reason (≤200)}` |
 | POST | `/orders/:id/accept` | restaurant (own) | `{prepSec 300..3600}` → ACCEPTED, schedules dispatch |
 | POST | `/orders/:id/reject` | restaurant (own) | `{reason: "OUT_OF_STOCK"|"TOO_BUSY"|"CLOSING"|"OTHER", note?}` |
@@ -178,7 +178,7 @@ Connect: `io(API_URL, { auth: { token } })`. Server validates the token; invalid
 | Event | Room | Payload |
 |---|---|---|
 | `order:status` | `order:{id}`, `restaurant:{rid}`, `ops` | `{orderId, status, at, version}` |
-| `order:rider-location` | `order:{id}` (ASSIGNED..PICKED_UP) | `{orderId, lat, lng, etaToNextStopSec, at}` (≤ 1/2s) |
+| `order:rider-location` | `order:{id}` (ASSIGNED..PICKED_UP) | `{orderId, lat, lng, etaToNextStopSec, distanceToNextStopM, at}` (≤ 1/2s) |
 | `restaurant:new-order` | `restaurant:{rid}` | `Order` (restaurant view) |
 | `rider:offer` | `rider:{id}` | `Offer` |
 | `rider:offer-cancelled` | `rider:{id}` | `{offerId, reason}` |
@@ -193,3 +193,4 @@ All payload schemas: `packages/shared/src/events.ts`.
 | Date | Change |
 |---|---|
 | 2026-11-30 | v1 drafted |
+| 2026-12-05 | T24: `OrderTracking` shape; `order:status` / `order:rider-location` payload schemas in `packages/shared` (validated by the web client) |

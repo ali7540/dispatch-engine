@@ -8,7 +8,7 @@ import type { AppDeps } from '../deps.ts';
 import { many } from '../db/pool.ts';
 import { startConsumer, type StreamMessage } from '../events/consumer.ts';
 import { haversineM } from '../domain/geo.ts';
-import { heuristicEtaSec } from '../domain/dispatch/estimates.ts';
+import { heuristicEtaSec, istHourOf, speedFor } from '../domain/dispatch/estimates.ts';
 import { findOrder } from '../modules/orders/repo.ts';
 import { presentOrder } from '../modules/orders/presenter.ts';
 import { findOffer } from '../modules/dispatch/repo.ts';
@@ -94,7 +94,8 @@ export function createNotifier(io: Server, deps: AppDeps) {
         orderId: o.id,
         lat: here.lat,
         lng: here.lng,
-        etaToNextStopSec: heuristicEtaSec(here, next),
+        // Same hour-of-day speed as the engine and the tracking endpoint (REVIEW_T13-T22 finding 7).
+        etaToNextStopSec: heuristicEtaSec(here, next, speedFor(istHourOf(deps.clock.now()))),
         distanceToNextStopM: Math.round(haversineM(here, next)),
         at: new Date(Number(msg.fields['recordedAt'])).toISOString(),
       });

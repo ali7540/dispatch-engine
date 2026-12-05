@@ -250,3 +250,48 @@ describe('regressions from R1', () => {
     expect(old.replaced_by).toBe(successor.id);
   });
 });
+
+describe('customer tracking (T24)', () => {
+  const track = (u: TestUser, id: string) =>
+    request(t.app)
+      .get(api(`/orders/${id}/tracking`))
+      .set('authorization', `Bearer ${u.token}`);
+
+  it('shows the timeline, the live rider and an ETA while ASSIGNED; hides the rider after delivery', async () => {
+    const s = await assigned();
+    const res = await track(s.customer, s.orderId);
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('ASSIGNED');
+    expect(res.body.timeline.map((e: { status: string }) => e.status)).toEqual([
+      'PLACED',
+      'ACCEPTED',
+      'DISPATCHING',
+      'ASSIGNED',
+    ]);
+    expect(res.body.rider.location).toEqual(north(MG_ROAD, 600));
+    expect(res.body.etaToDoorSec).toBeGreaterThan(0);
+
+    await moveRider(t, s.rider.id, north(MG_ROAD, 30));
+    await step(s.rider, s.orderId, 'arrived-pickup');
+    await request(t.app)
+      .post(api(`/orders/${s.orderId}/ready`))
+      .set('authorization', `Bearer ${s.r.owner.token}`)
+      .send({});
+    await step(s.rider, s.orderId, 'picked-up');
+    await moveRider(t, s.rider.id, s.drop);
+    await step(s.rider, s.orderId, 'delivered');
+    const done = await track(s.customer, s.orderId);
+    expect(done.body.status).toBe('DELIVERED');
+    expect(done.body.rider).toBeNull();
+    expect(done.body.etaToDoorSec).toBeNull();
+  });
+
+  it('another customer gets 404, a restaurant 403, a bad id 400, no token 401', async () => {
+    const s = await assigned();
+    const other = await makeUser(t, 'customer');
+    expect((await track(other, s.orderId)).status).toBe(404);
+    expect((await track(s.r.owner, s.orderId)).status).toBe(403);
+    expect((await track(s.customer, 'not-a-uuid')).status).toBe(400);
+    expect((await request(t.app).get(api(`/orders/${s.orderId}/tracking`))).status).toBe(401);
+  });
+});

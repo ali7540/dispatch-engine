@@ -329,7 +329,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence (so far):** AC1 `apps/web/test/api-client.test.ts` (token sent; 401 → one refresh → retry; refresh fails → session cleared + onSessionExpired, no loop; concurrent 401s share one refresh; envelope → ApiError; non-JSON error) and `countdown.test.tsx`. AC2 guard rules in `test/auth.test.tsx` (signed out → /login, wrong role → own area, `/` → home) + browser smoke `e2e/login-roles.spec.ts` (each demo role, wrong-role URL, reload restores session). AC3 `test/auth.test.tsx` + the e2e checks web storage stays empty. AC4 pending.
 
 ### T24: Customer app
-- [ ] Done
+- [~] Code complete 2026-12-05; screenshots (AC3) and the browser run come in the Phase 3 test pass
+- **Evidence (so far):** AC1 `apps/web/test/customer.test.tsx > checkout (AC1) > double-clicking "Place order" sends one request with one Idempotency-Key and opens tracking` + `a retry after an error reuses the same key; changing the cart makes a new one`. AC2 `tracking page (AC2) > updates the status from an order:status socket event without a reload, and joins the order room` (Playwright in T29). AC3 states: `order history states (AC3)`, tracking error state; screenshots pending. Server: `GET /orders/:id/tracking` (`delivery.test.ts > customer tracking (T24)`, unit `tracking-eta.test.ts`); review finding 7 fixed (notifier ETA uses hour-of-day speed).
 - **Depends on:** T23
 - **Read:** PRD FR-CUS-* · API §4–5, §10
 - **Build:** drop-location picker (map + address text), restaurant list, menu + cart, checkout with Idempotency-Key, tracking page (status timeline, rider marker, ETA), history, cancel when PLACED.

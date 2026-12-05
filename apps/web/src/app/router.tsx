@@ -4,6 +4,10 @@ import { createBrowserRouter, type RouteObject } from 'react-router';
 import type { Role } from '@de/shared';
 import { LoginPage } from '../features/auth/LoginPage.tsx';
 import { RegisterPage } from '../features/auth/RegisterPage.tsx';
+import { CustomerHome } from '../features/customer/CustomerHome.tsx';
+import { OrdersPage } from '../features/customer/OrdersPage.tsx';
+import { RestaurantPage } from '../features/customer/RestaurantPage.tsx';
+import { TrackingPage } from '../features/customer/TrackingPage.tsx';
 import { Placeholder } from '../features/Placeholder.tsx';
 import { HomeRedirect, RequireRole } from './guards.tsx';
 import { Layout } from './Layout.tsx';
@@ -25,8 +29,10 @@ export const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
   area('customer', [
-    { index: true, element: <Placeholder title="Restaurants" task="T24" /> },
-    { path: 'orders', element: <Placeholder title="My orders" task="T24" /> },
+    { index: true, element: <CustomerHome /> },
+    { path: 'restaurants/:id', element: <RestaurantPage /> },
+    { path: 'orders', element: <OrdersPage /> },
+    { path: 'orders/:id', element: <TrackingPage /> },
   ]),
   area('restaurant', [
     { index: true, element: <Placeholder title="Order queue" task="T25" /> },
