@@ -35,8 +35,8 @@ logs: ## Tail container logs
 migrate: ## Apply DB migrations to the dev DB
 	$(SERVER) migrate
 
-seed: ## Seed the demo city into the dev DB (deterministic)
-	$(SERVER) seed
+seed: ## Seed the demo city into the dev DB (deterministic; RIDERS=10000 for load tests)
+	$(SERVER) seed -- $(if $(RIDERS),--riders $(RIDERS),)
 
 dev: ## Run api + worker + web with watch mode
 	npx concurrently -n api,worker,web -c blue,magenta,green "$(MAKE) dev-api" "$(MAKE) dev-worker" "$(MAKE) dev-web"
@@ -91,7 +91,8 @@ compare: ## offline NEAREST vs SMART reports into reports/ (SCENARIOS, SEEDS)
 	npm run compare -w @de/simulator -- --scenarios $(or $(SCENARIOS),normal,dinner-spike,rider-shortage) --seeds $(or $(SEEDS),5)
 sim-history: ## ML training data from the offline simulator: N full days, same fleet (DAYS=14)
 	npm run history -w @de/simulator -- --days $(or $(DAYS),14)
-loadtest: ; @echo "not implemented yet (T35)"
+loadtest: ## k6 against the dev stack (make dev-api + dev-worker running; make seed RIDERS=10000): SCRIPT=mixed|location_ingest|order_create DURATION=5m
+	$(SERVER) loadtest -- --script $(or $(SCRIPT),mixed) --duration $(or $(DURATION),5m) --rate $(or $(RATE),2500) $(if $(SUMMARY),--summary $(SUMMARY),)
 eval: eval-copilot ml-eval ## All evals (copilot needs LLM_API_KEY; ML needs trained models)
 eval-copilot: ## Copilot eval on the eval world (👤 key in .env); EVAL_DRY_RUN=1 checks gold facts without a key
 	$(SERVER) eval-copilot -- $(if $(EVAL_DRY_RUN),--dry-run,)

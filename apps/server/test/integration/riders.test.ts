@@ -135,6 +135,25 @@ describe('location ingestion', () => {
   });
 });
 
+describe('ingest cost (T35)', () => {
+  it('location pings use their own limit only, not the general per-user bucket', async () => {
+    const rider = await onShift(); // shift start is an ordinary request: it counts in the general bucket
+    const general = () => t.deps.redis.zcard(keys.rateLimit('general', rider.id));
+    const before = await general();
+    expect((await post(rider, '/rider/location', ping())).status).toBe(204);
+    expect(await general()).toBe(before); // the ping did not touch it
+    expect(await t.deps.redis.zcard(keys.rateLimit('location', rider.id))).toBe(1);
+  });
+
+  it('Lua scripts still run after Redis forgets them (EVALSHA → NOSCRIPT → EVAL)', async () => {
+    const rider = await onShift();
+    await t.deps.redis.script('FLUSH');
+    expect((await post(rider, '/rider/location', ping())).status).toBe(204);
+    await t.deps.redis.script('FLUSH');
+    expect((await post(rider, '/rider/location', ping(500))).status).toBe(204);
+  });
+});
+
 describe('history sampler', () => {
   it('stores at most one row per rider per 30 s', async () => {
     const rider = await onShift();

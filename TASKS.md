@@ -468,7 +468,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 
 
 ### T35: Load tests and performance report
-- [ ] Done
+- [x] Done with one target honestly missed (2026-12-06) — see `reports/load-2026-12-06.md`
+- **Evidence:** AC1 location ingest at 2,500 req/s offered for 5 min: sustained 1,450 req/s, **p95 239 ms** (target ≤ 50 ms, missed), errors 0.00 % (target met); bottleneck found with profiling evidence (API main thread 66 % idle in a V8 profile, laptop swapping, event-loop max lag 691 ms, Docker proxy hypothesis refuted at 262k Redis ops/s); two real ping-path costs fixed (+35 %, tests `riders.test.ts > ingest cost (T35)`). AC2 dispatch decision latency with 10,000 riders online: p50 5.3 / **p95 49.2** / p99 428.6 ms (target met). AC3 PROGRESS metrics + ADR-0002/0003/0004 Results tables updated; README results table in T37. Scripts: `infra/k6/{location_ingest,order_create,mixed}.js`, `make loadtest`, `make seed RIDERS=10000`.
 - **Depends on:** T22, T27
 - **Read:** PRD §5 · ADR-0002, 0003, 0004 Results tables · backend.md (Observability)
 - **Build:** `infra/k6/{location_ingest,order_create,mixed}.js`; script to measure dispatch latency from metrics; optional Grafana is stretch; `reports/load-<date>.md` with machine specs.

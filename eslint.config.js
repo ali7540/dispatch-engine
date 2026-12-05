@@ -60,4 +60,9 @@ export default tseslint.config(
     files: ['apps/simulator/**/*.ts', '**/scripts/**/*.ts', 'apps/server/src/entrypoints/**/*.ts', '**/test/**/*.ts'],
     rules: { 'no-console': 'off' },
   },
+  {
+    // k6 load scripts run inside k6's JavaScript runtime, which provides these globals (T35).
+    files: ['infra/k6/**/*.js'],
+    languageOptions: { globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly', open: 'readonly' } },
+  },
 );

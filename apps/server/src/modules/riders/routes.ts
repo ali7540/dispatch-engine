@@ -11,6 +11,8 @@ export function riderRoutes(deps: AppDeps): Router {
   const r = Router();
   const svc = createRiderService(deps);
   const riderOnly = [requireAuth(deps), requireRole('rider')];
+  // Location pings have their own per-rider limits, which replace the general one (API §1.6).
+  const pinging = [requireAuth(deps, { generalLimit: false }), requireRole('rider')];
   const riderId = (req: Parameters<typeof currentUser>[0]) => currentUser(req).id;
 
   r.get('/rider/shift', ...riderOnly, async (req, res) => {
@@ -25,14 +27,14 @@ export function riderRoutes(deps: AppDeps): Router {
     res.json(await svc.endShift(riderId(req), req.requestId));
   });
 
-  r.post('/rider/location', ...riderOnly, rateLimit(deps, LIMITS.locationPerRider, riderId), async (req, res) => {
+  r.post('/rider/location', ...pinging, rateLimit(deps, LIMITS.locationPerRider, riderId), async (req, res) => {
     await svc.ping(riderId(req), parseBody(LocationPing, req));
     res.status(204).end();
   });
 
   r.post(
     '/rider/locations/batch',
-    ...riderOnly,
+    ...pinging,
     rateLimit(deps, LIMITS.locationBatchPerRider, riderId),
     async (req, res) => {
       const { pings } = parseBody(LocationBatchRequest, req);

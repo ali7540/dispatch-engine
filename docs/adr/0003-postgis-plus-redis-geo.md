@@ -27,5 +27,5 @@ Postgres 17 + PostGIS 3.5 for durable entities and zones; Redis GEO + hashes for
 ## Results
 | Metric | Expected | Measured | Date |
 |---|---|---|---|
-| GEOSEARCH 50 nearest among 10k riders p95 | ≤ 5 ms | | |
-| Dispatch decision p95 | ≤ 150 ms | | |
+| GEOSEARCH 50 nearest among 10k riders p95 | ≤ 5 ms | not isolated; included in the dispatch figure below (p50 5.3 ms end to end) | 2026-12-06 |
+| Dispatch decision p95 | ≤ 150 ms | **49 ms** with 10,000 riders online (p50 5.3, p99 429 ms under laptop overload) | 2026-12-06 |

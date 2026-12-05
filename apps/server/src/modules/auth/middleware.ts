@@ -19,13 +19,18 @@ declare module 'express-serve-static-core' {
   }
 }
 
-export function requireAuth(deps: AppDeps): RequestHandler {
+/**
+ * @param opts.generalLimit apply the general 300/min per-user limit (API §1.6 "everything else"). Routes with their
+ *   own limit (location pings) pass false: their specific limit replaces the general one (T35).
+ */
+export function requireAuth(deps: AppDeps, opts: { generalLimit?: boolean } = {}): RequestHandler {
+  const general = opts.generalLimit ?? true;
   return async (req, _res, next) => {
     const header = req.header('authorization');
     if (!header?.startsWith('Bearer ')) throw new AppError('UNAUTHENTICATED', 'Missing Bearer token');
     const claims = await verifyAccessToken(header.slice(7), deps.settings.jwtSecret, deps.clock.now());
     req.user = { id: claims.sub, role: claims.role, sessionId: claims.sid };
-    await enforceLimit(deps.redis, deps.clock, LIMITS.generalPerUser, claims.sub);
+    if (general) await enforceLimit(deps.redis, deps.clock, LIMITS.generalPerUser, claims.sub);
     next();
   };
 }

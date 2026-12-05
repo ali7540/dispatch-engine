@@ -6,7 +6,7 @@
 import type { Redis } from 'ioredis';
 import type { Logger } from '../config/logger.ts';
 import type { Clock } from '../lib/clock.ts';
-import { loadLua } from '../redis/client.ts';
+import { evalScript, loadLua } from '../redis/client.ts';
 
 const CLAIM = loadLua('jobs-claim');
 const REAP = loadLua('jobs-reap');
@@ -54,8 +54,8 @@ export class JobScheduler {
   /** Run every job due at the clock's current time. Returns how many ran successfully. */
   async runDue(handlers: Partial<Record<JobName, JobHandler>>, max = 100): Promise<number> {
     const now = this.clock.now().getTime();
-    await this.redis.eval(REAP, 2, K.due, K.processing, now);
-    const flat = (await this.redis.eval(CLAIM, 3, K.due, K.processing, K.data, now, max, LEASE_MS)) as string[];
+    await evalScript(this.redis, REAP, 2, K.due, K.processing, now);
+    const flat = (await evalScript(this.redis, CLAIM, 3, K.due, K.processing, K.data, now, max, LEASE_MS)) as string[];
     let ok = 0;
     for (let i = 0; i < flat.length; i += 2) {
       const id = flat[i]!;

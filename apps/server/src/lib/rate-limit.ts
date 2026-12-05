@@ -3,7 +3,7 @@
 import type { Request, RequestHandler } from 'express';
 import type { Redis } from 'ioredis';
 import { keys } from '../redis/keys.ts';
-import { loadLua } from '../redis/client.ts';
+import { evalScript, loadLua } from '../redis/client.ts';
 import type { Clock } from './clock.ts';
 import { AppError } from './errors.ts';
 import { uuidv7 } from './ids.ts';
@@ -29,7 +29,8 @@ export const LIMITS = {
 
 /** Returns normally if allowed, otherwise throws 429 RATE_LIMITED with Retry-After. */
 export async function enforceLimit(redis: Redis, clock: Clock, rule: LimitRule, subject: string): Promise<void> {
-  const res = (await redis.eval(
+  const res = (await evalScript(
+    redis,
     SCRIPT,
     1,
     keys.rateLimit(rule.bucket, subject),

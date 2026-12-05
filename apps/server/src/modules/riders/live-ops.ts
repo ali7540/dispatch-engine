@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import type { Redis } from 'ioredis';
 import { GPS_STALE_SEC } from '../../domain/dispatch/config.ts';
 import { many } from '../../db/pool.ts';
-import { loadLua } from '../../redis/client.ts';
+import { evalScript, loadLua } from '../../redis/client.ts';
 import { keys } from '../../redis/keys.ts';
 import { setOffline } from './live-state.ts';
 
@@ -23,7 +23,8 @@ export async function reserveRider(
   offerTtlSec: number,
   nowMs: number,
 ): Promise<ReserveResult> {
-  const [ok, reason] = (await redis.eval(
+  const [ok, reason] = (await evalScript(
+    redis,
     RESERVE,
     2,
     keys.rider(riderId),
@@ -38,18 +39,25 @@ export async function reserveRider(
 
 /** Release only if the rider still holds `offerId`. Returns false if it was a no-op. */
 export async function releaseRider(redis: Redis, riderId: string, offerId: string): Promise<boolean> {
-  return (await redis.eval(RELEASE, 2, keys.rider(riderId), keys.riderReservation(riderId), offerId)) === 1;
+  return (await evalScript(redis, RELEASE, 2, keys.rider(riderId), keys.riderReservation(riderId), offerId)) === 1;
 }
 
 /** Offer accepted → BUSY, active + 1. Returns new active count, or null if Redis disagreed (caller repairs). */
 export async function confirmRider(redis: Redis, riderId: string, offerId: string): Promise<number | null> {
-  const n = (await redis.eval(CONFIRM, 2, keys.rider(riderId), keys.riderReservation(riderId), offerId)) as number;
+  const n = (await evalScript(
+    redis,
+    CONFIRM,
+    2,
+    keys.rider(riderId),
+    keys.riderReservation(riderId),
+    offerId,
+  )) as number;
   return n < 0 ? null : n;
 }
 
 /** An active order ended for this rider. Returns the new active count. */
 export async function completeTask(redis: Redis, riderId: string, nowMs: number): Promise<number> {
-  return (await redis.eval(COMPLETE, 1, keys.rider(riderId), nowMs)) as number;
+  return (await evalScript(redis, COMPLETE, 1, keys.rider(riderId), nowMs)) as number;
 }
 
 interface RiderTruth {

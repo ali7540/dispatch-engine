@@ -27,4 +27,4 @@ State changes in Postgres must reliably trigger side effects (socket pushes, dis
 | Metric | Expected | Measured | Date |
 |---|---|---|---|
 | Commit → socket push p95 | ≤ 300 ms | | |
-| Events lost in kill-worker test | 0 | | |
+| Events lost in kill-worker test | 0 | **0** (DEMO-4 live runs: all invariants incl. LIVE-1 green after killing the worker) | 2026-12-05 |

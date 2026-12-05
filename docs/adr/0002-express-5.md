@@ -26,4 +26,4 @@ Express 5 + our own light DI (`buildApp(deps)`), Zod validation middleware, cent
 ## Results
 | Metric | Expected | Measured | Date |
 |---|---|---|---|
-| Location ingest p95 at 2.5k req/s | ≤ 50 ms | | |
+| Location ingest p95 at 2.5k req/s | ≤ 50 ms | **Missed** on an 8 GB laptop: 239 ms p95 at 1,450 req/s sustained (0 errors); bottleneck = memory pressure + one event loop, not Express (`reports/load-2026-12-06.md`) | 2026-12-06 |

@@ -21,7 +21,8 @@
     "e2e:worker": "tsx --env-file=../../.env.test src/entrypoints/worker.ts",
     "e2e:perf-riders": "tsx --env-file=../../.env.test src/entrypoints/e2e-perf-riders.ts",
     "seed-eval": "tsx --env-file=../../.env src/entrypoints/seed-eval.ts",
-    "eval-copilot": "tsx --env-file=../../.env src/entrypoints/eval-copilot.ts"
+    "eval-copilot": "tsx --env-file=../../.env src/entrypoints/eval-copilot.ts",
+    "loadtest": "tsx --env-file=../../.env src/entrypoints/loadtest.ts"
   },
   "dependencies": {
     "@de/shared": "*",
