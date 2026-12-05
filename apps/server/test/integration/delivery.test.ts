@@ -1,0 +1,155 @@
+// T17: rider task flow with geofences (INV-7), full lifecycle (INV-3), staleness sweeper, earnings.
+// Also R1 finding 3: regression tests for E002 and E003.
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { engineFor } from '../../src/bootstrap.ts';
+import { eventsFor } from '../../src/events/outbox.ts';
+import { startConsumer } from '../../src/events/consumer.ts';
+import { sweepStaleRiders } from '../../src/jobs/sweeper.ts';
+import { uuidv7 } from '../../src/lib/ids.ts';
+import { keys } from '../../src/redis/keys.ts';
+import * as dispatchRepo from '../../src/modules/dispatch/repo.ts';
+import { createTestContext, type TestContext } from '../helpers/deps.ts';
+import { MG_ROAD, PASSWORD, acceptedOrder, makeOnlineRider, makeRestaurant, makeUser, moveRider, north, type TestUser } from '../helpers/factories.ts';
+
+let t: TestContext;
+beforeAll(async () => {
+  t = await createTestContext({}, { realDispatch: true });
+});
+beforeEach(() => t.reset());
+afterAll(() => t.close());
+
+const api = (p: string) => `/api/v1${p}`;
+const step = (rider: TestUser, orderId: string, path: string) =>
+  request(t.app).post(api(`/orders/${orderId}/${path}`)).set('authorization', `Bearer ${rider.token}`).send({});
+
+/** An order ASSIGNED to a rider who starts 600 m north of the restaurant. */
+async function assigned() {
+  const r = await makeRestaurant(t);
+  const rider = await makeOnlineRider(t, north(MG_ROAD, 600));
+  const o = await acceptedOrder(t, r, 300);
+  t.clock.set(o.dispatchAt);
+  await moveRider(t, rider.id, north(MG_ROAD, 600));
+  await t.runJobs();
+  const offer = (await dispatchRepo.pendingOfferForOrder(t.deps.db, o.orderId))!;
+  const res = await request(t.app).post(api(`/rider/offers/${offer.id}/accept`)).set('authorization', `Bearer ${rider.token}`).set('idempotency-key', uuidv7()).send({});
+  expect(res.status).toBe(200);
+  const drop = (await t.deps.db.query(`SELECT ST_Y(drop_location::geometry) AS lat, ST_X(drop_location::geometry) AS lng FROM orders WHERE id = $1`, [o.orderId])).rows[0];
+  return { ...o, r, rider, drop: { lat: drop.lat as number, lng: drop.lng as number } };
+}
+
+describe('task flow (T17)', () => {
+  it('invariant: INV-7 arrived-pickup outside 150 m → 422 with distance; picked-up before food ready → 409', async () => {
+    const s = await assigned();
+    const far = await step(s.rider, s.orderId, 'arrived-pickup');
+    expect(far.status).toBe(422);
+    expect(far.body.error).toMatchObject({ code: 'GEOFENCE_VIOLATION', details: { reason: 'OUTSIDE_PICKUP_GEOFENCE' } });
+    expect(far.body.error.details.distanceM).toBeGreaterThan(590);
+
+    await moveRider(t, s.rider.id, north(MG_ROAD, 50));
+    expect((await step(s.rider, s.orderId, 'arrived-pickup')).status).toBe(200);
+    const early = await step(s.rider, s.orderId, 'picked-up');
+    expect(early.status).toBe(409);
+    expect(early.body.error.details.reason).toBe('FOOD_NOT_READY');
+  });
+
+  it('stale GPS (> 30 s) cannot be used for a geofence check', async () => {
+    const s = await assigned();
+    await moveRider(t, s.rider.id, north(MG_ROAD, 10));
+    t.clock.advance(31_000);
+    const res = await step(s.rider, s.orderId, 'arrived-pickup');
+    expect(res.body.error.details.reason).toBe('NO_FRESH_LOCATION');
+  });
+
+  it('invariant: INV-3 full lifecycle leaves the rider IDLE with 0 orders and the expected event sequence', async () => {
+    const s = await assigned();
+    await moveRider(t, s.rider.id, north(MG_ROAD, 30));
+    await step(s.rider, s.orderId, 'arrived-pickup');
+    await request(t.app).post(api(`/orders/${s.orderId}/ready`)).set('authorization', `Bearer ${s.r.owner.token}`).send({});
+    expect((await step(s.rider, s.orderId, 'picked-up')).status).toBe(200);
+    expect((await step(s.rider, s.orderId, 'delivered')).body.error.details.reason).toBe('OUTSIDE_DROP_GEOFENCE');
+    await moveRider(t, s.rider.id, s.drop);
+    const done = await step(s.rider, s.orderId, 'delivered');
+    expect(done.status).toBe(200);
+    expect(done.body.status).toBe('DELIVERED');
+    expect(await t.deps.redis.hmget(keys.rider(s.rider.id), 'status', 'active_orders')).toEqual(['IDLE', '0']);
+    const types = (await eventsFor(t.deps.db, s.orderId)).map((e) => e.type);
+    expect(types).toEqual(['order.placed', 'order.accepted', 'order.dispatching', 'order.assigned', 'order.at_pickup', 'order.food_ready', 'order.picked_up', 'order.delivered']);
+  });
+
+  it('another rider cannot act on the order (404); tasks list shows next action', async () => {
+    const s = await assigned();
+    const stranger = await makeUser(t, 'rider');
+    expect((await step(stranger, s.orderId, 'arrived-pickup')).status).toBe(404);
+    const tasks = await request(t.app).get(api('/rider/tasks')).set('authorization', `Bearer ${s.rider.token}`);
+    expect(tasks.body.items).toEqual([expect.objectContaining({ orderId: s.orderId, nextAction: 'ARRIVE_PICKUP', foodReady: false })]);
+  });
+
+  it('earnings: integer paise totals for the IST day', async () => {
+    const s = await assigned();
+    await moveRider(t, s.rider.id, north(MG_ROAD, 30));
+    await step(s.rider, s.orderId, 'arrived-pickup');
+    await request(t.app).post(api(`/orders/${s.orderId}/ready`)).set('authorization', `Bearer ${s.r.owner.token}`).send({});
+    await step(s.rider, s.orderId, 'picked-up');
+    await moveRider(t, s.rider.id, s.drop);
+    await step(s.rider, s.orderId, 'delivered');
+    const { rows } = await t.deps.db.query(`SELECT rider_payout_paise FROM orders WHERE id = $1`, [s.orderId]);
+    const res = await request(t.app).get(api('/rider/earnings')).set('authorization', `Bearer ${s.rider.token}`);
+    expect(res.body).toMatchObject({ date: '2026-12-01', deliveries: 1, payoutPaise: rows[0].rider_payout_paise });
+    expect(Number.isInteger(res.body.payoutPaise)).toBe(true);
+  });
+});
+
+describe('staleness sweeper (T17)', () => {
+  it('rider silent 121 s with an ASSIGNED order → order re-dispatched without them + alert (DEMO-5)', async () => {
+    const s = await assigned();
+    const backup = await makeOnlineRider(t, north(MG_ROAD, 1200));
+    t.clock.advance(121_000);
+    await moveRider(t, backup.id, north(MG_ROAD, 1200));
+    const lost = await sweepStaleRiders(t.deps, engineFor(t.deps));
+    expect(lost).toContain(s.rider.id);
+    await t.runJobs();
+    const offer = (await dispatchRepo.pendingOfferForOrder(t.deps.db, s.orderId))!;
+    expect(offer.riderId).toBe(backup.id);
+    const alerts = await t.deps.db.query(`SELECT type FROM alerts WHERE order_id = $1`, [s.orderId]);
+    expect(alerts.rows.map((a) => a.type)).toContain('RIDER_LOST');
+    expect(await t.deps.redis.zscore(keys.ridersGeo(), s.rider.id)).toBeNull();
+  });
+
+  it('PICKED_UP order with a stale rider → alert only, no re-dispatch', async () => {
+    const s = await assigned();
+    await moveRider(t, s.rider.id, north(MG_ROAD, 30));
+    await step(s.rider, s.orderId, 'arrived-pickup');
+    await request(t.app).post(api(`/orders/${s.orderId}/ready`)).set('authorization', `Bearer ${s.r.owner.token}`).send({});
+    await step(s.rider, s.orderId, 'picked-up');
+    t.clock.advance(121_000);
+    await sweepStaleRiders(t.deps, engineFor(t.deps));
+    const { rows } = await t.deps.db.query(`SELECT status FROM orders WHERE id = $1`, [s.orderId]);
+    expect(rows[0].status).toBe('PICKED_UP');
+    const alerts = await t.deps.db.query(`SELECT type FROM alerts WHERE order_id = $1`, [s.orderId]);
+    expect(alerts.rows.map((a) => a.type)).toContain('RIDER_OFFLINE_WITH_FOOD');
+  });
+});
+
+describe('regressions from R1', () => {
+  it('regression: E002 a blocked stream read does not stall other Redis commands', async () => {
+    const stop = startConsumer(t.deps.redis, { name: 'blocker', stream: keys.stream('dlq'), consumerId: 'c', handler: async () => {}, blockMs: 2000 }, t.deps.logger);
+    await new Promise((r) => setTimeout(r, 100)); // consumer is now blocked in XREADGROUP
+    const started = performance.now();
+    await t.deps.redis.ping();
+    expect(performance.now() - started).toBeLessThan(200);
+    await stop();
+  });
+
+  it('regression: E003 a rotated refresh token points at its successor (replaced_by chain)', async () => {
+    const u = await makeUser(t, 'customer');
+    const login = await request(t.app).post(api('/auth/login')).send({ email: u.email, password: PASSWORD });
+    const cookie = (login.headers['set-cookie'] as unknown as string[])[0]!.split(';')[0]!;
+    await request(t.app).post(api('/auth/refresh')).set('cookie', cookie);
+    const { rows } = await t.deps.db.query<{ id: string; replaced_by: string | null }>(`SELECT id, replaced_by FROM refresh_tokens`);
+    expect(rows).toHaveLength(2);
+    const old = rows.find((r) => r.replaced_by !== null)!;
+    const successor = rows.find((r) => r.replaced_by === null)!;
+    expect(old.replaced_by).toBe(successor.id);
+  });
+});
