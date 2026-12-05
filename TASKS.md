@@ -18,7 +18,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 ## Phase 1: Core backend
 
 ### T01: 👤 Bootstrap monorepo and local infra
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** —
 - **Read:** AGENTS.md §2–3, §7 · ARCHITECTURE §3.1, §4 · ADR-0001, ADR-0003 · TESTING §2
 - **Build:**
@@ -38,7 +38,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** Files: root package.json (workspaces), tsconfig.base.json, eslint.config.js, Makefile, docker-compose(.test).yml, infra/scripts/postgis-image.sh, infra/postgres/init/01-roles.sh, .env.test. AC1–AC4 pending 👤 run. AC5: PROGRESS Environment facts updated.
 
 ### T02: Server skeleton (settings, logger, errors, DI, health, metrics)
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** T01
 - **Read:** .claude/rules/backend.md, security.md · ARCHITECTURE §4.1 · API §1.2, §2 · TESTING §2–3
 - **Build:** `config/settings.ts` (Zod env schema covering every var in `.env.example`, test-resource guard, `redacted()`); pino logger with request id; `lib/errors.ts` (`AppError`, codes from shared); `lib/clock.ts`, `lib/rng.ts`, `lib/ids.ts` (uuidv7); `buildApp(deps)` with helmet, CORS allow-list, body limits, request-id, Zod validation middleware, central error handler; `/healthz`, `/readyz`, `/metrics` (prom-client, token-protected outside dev); `entrypoints/api.ts` with graceful shutdown; `test/helpers/deps.ts`.
@@ -51,7 +51,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** Unit: `settings.test.ts` (guard tests), `lib.test.ts` (ran ✔ in build session). Integration: `health-schema.test.ts > health & errors` (pending run). AC4: `rg "process\.env" apps/server/src` → only config/settings.ts (verified).
 
 ### T03: Shared contracts package
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** T01
 - **Read:** API.md (all) · DB_SCHEMA §2 · DISPATCH_ENGINE §2
 - **Build:** `packages/shared`: `enums.ts` (roles, order/offer/rider statuses, strategies, reasons), `errors.ts` (codes + HTTP map from API §1.3), `schemas/*.ts` for every request/response in API.md, `events.ts` (socket event names + payload schemas + outbox event types), `geo.ts` types. Built as ESM with type exports, consumed by server and web.
@@ -63,7 +63,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `packages/shared/test/contracts.test.ts` (error table parsed from API.md, strict schemas). Pending run (needs zod).
 
 ### T04: Database migrations v1, roles, seed demo city
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** T02, T03
 - **Read:** DB_SCHEMA (all) · SIMULATOR §1 · .claude/rules/backend.md (Data & transactions)
 - **Build:** migration runner (`db/migrate.ts`: applies `migrations/*.sql` in order inside a transaction, tracked in `schema_migrations`), `0001_init.sql` (extensions, enums, all tables + indexes in DB_SCHEMA §3 except copilot views), `infra/postgres/init/01-roles.sh` (creates roles from env passwords) + `0002_grants.sql` (grants only, no passwords), row types in each repo, `make migrate`, `make test-db-reset`. Seed (`make seed`, deterministic seed 1): 12 zones, 300 restaurants with menus, 2,000 riders (`is_simulated`), 50 customers, 2 ops users, demo accounts `customer1@demo.local`, `restaurant1@demo.local` (owns restaurant 1), `rider1@demo.local`, `ops1@demo.local` (password from `SEED_PASSWORD`).
@@ -77,7 +77,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** Migrations 0001/0002 applied cleanly on PG16 with PostGIS stubbed (build session). `health-schema.test.ts > schema backstops` covers AC2/AC3/AC5; `seed-world.test.ts` (ran ✔: deterministic, 12/300/2000). AC1/AC4 pending 👤 `make migrate` twice + `make seed` twice.
 
 ### T05: 👤 CI pipeline
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** T02
 - **Read:** TESTING §8 · security.md (Dependencies)
 - **Build:** `.github/workflows/ci.yml`: lint+typecheck, unit, integration (postgis + redis service containers on test ports), ml (pytest, when present), audit (`npm audit --omit=dev --audit-level=high`). Cache npm. 👤 Human creates the GitHub repo and pushes.
@@ -88,7 +88,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** .github/workflows/ci.yml (lint+typecheck, unit, integration with service containers, audit); coverage threshold 90% on src/domain in vitest.config.ts. AC1/AC2 pending 👤 GitHub repo.
 
 ### T06: Auth: register/login/refresh/logout, RBAC, rate limiting
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** T04
 - **Read:** API §1.1, §1.6, §3 · ADR-0006 · security.md (AuthN/AuthZ, Abuse controls) · DB_SCHEMA users, refresh_tokens
 - **Build:** `modules/auth` (argon2id, jose, refresh rotation + family revocation, cookie settings), `requireAuth`, `requireRole`, Redis sliding-window rate limiter middleware keyed by user id (or IP+email for auth), `/me`.
@@ -102,7 +102,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `auth.test.ts` (register/login/refresh rotation + reuse + concurrency, RBAC 403 matrix sample, rate limits per email and per user). Rate-limit Lua verified against Redis 7 (3 allowed, 4th blocked with retry 60000 ms; separate subjects independent). Pending run.
 
 ### T07: Restaurants and menu APIs
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** T06
 - **Read:** API §4 · DB_SCHEMA restaurants, menu_items · security.md (ownership)
 - **Build:** `modules/restaurants`: list near point (PostGIS `ST_DWithin` + KNN), detail with menu, owner settings, menu item updates; restaurant users see only their own.
@@ -114,7 +114,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `restaurants.test.ts` (distance ordering, cursor, ownership 404, validation). Pending run.
 
 ### T08: Order and offer domain (pure): state machines + pricing
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** T03
 - **Read:** DISPATCH_ENGINE §2, §12 · dispatch-safety.md · coding-style.md
 - **Build:** `domain/order-state.ts`, `domain/offer-state.ts`, `domain/rider-state.ts` (transition functions returning next state + side-effect descriptors), `domain/pricing.ts`, `domain/geo.ts` (haversine, bbox, geofence).
@@ -126,7 +126,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `order-state.test.ts` (all 110 state×action pairs + 50 cancel pairs), `offer-rider-state.test.ts` (INV-5, INV-2), `pricing-geo-timing.test.ts` (INV-8 hand-computed), all ran ✔ (51/51 unit tests). Domain typechecks with strict flags; ESLint purity rule configured.
 
 ### T09: Order placement with idempotency
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** T07, T08
 - **Read:** API §1.4, §5 · DB_SCHEMA orders, order_items, idempotency_keys, order_events · backend.md
 - **Build:** `lib/idempotency.ts` middleware (in-progress marker, replay, mismatch 422), `POST /orders` (server-side prices, zone lookup, closed/unavailable checks, outbox `order.placed`), `GET /orders`, `GET /orders/:id` (role-filtered fields).
@@ -139,7 +139,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `orders.test.ts > order placement` (INV-8, idempotency replay/422/10-parallel, rollback via failing trigger, privacy, error codes). Pending run.
 
 ### T10: Restaurant lifecycle actions
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** T09
 - **Read:** DISPATCH_ENGINE §2.1, §3 · API §5 (accept/reject/prep-time/ready/cancel)
 - **Build:** accept (sets prep_sec, ready_at_estimate, dispatch_at, promised_at), reject, prep-time change, mark ready, cancel rules per role; conditional updates with `version`; outbox events. Dispatch scheduling hook is an interface (`DispatchScheduler`) implemented in T15 (no-op fake for now).
@@ -151,7 +151,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `orders.test.ts > restaurant lifecycle` (accept timing 12:11, 404/409 details, concurrent accept vs cancel, INV-4 event sequence, prep-time reschedule). Pending run.
 
 ### T11: Outbox relay and stream consumer framework
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** T10
 - **Read:** ADR-0004 · backend.md (Jobs & streams) · DB_SCHEMA order_events, Redis keys
 - **Build:** `entrypoints/worker.ts` + `buildWorker(deps)`; `outbox-relay` (poll unpublished, XADD, mark published, batch 500); consumer framework (groups, XREADGROUP, ack after success, retries with count, DLQ after 5, `event_id` dedupe key); graceful shutdown.
@@ -164,7 +164,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `outbox.test.ts` (exactly-once publish, crash re-publish + dedupe, DLQ after 5). Worker graceful shutdown in entrypoints/worker.ts (AC5 manual check pending).
 
 ### T12: Rider shifts, location ingestion, live state
-- [~] Code complete, awaiting verification run (PROGRESS K1)
+- [x] Done (verified 2026-12-05 on the human's Mac: `make check` green)
 - **Depends on:** T08, T11
 - **Read:** DISPATCH_ENGINE §2.3, §10 · API §6 (shift, location) · DB_SCHEMA riders, rider_shifts, rider_location_history, Redis keys · dispatch-safety.md (Location ingestion)
 - **Build:** `domain/location-validation.ts`; shift start/end; `POST /rider/location` + batch; MULTI update (GEOADD + HSET + XADD MAXLEN); history sampler consumer (≥ 30 s per rider); `riders.live_status` mirror.
@@ -178,7 +178,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `location-validation.test.ts` ran ✔ (every reason + boundaries). `riders.test.ts` (Redis GEO/hash asserted on test Redis, TELEPORT keeps position, 429, batch order, history sampling, shift rules). Pending run.
 
 ### R1: Phase 1 review (T01–T12)
-- [ ] Done
+- [x] Done — `reports/REVIEW_T01-T12.md` (no High findings; 3 Medium folded into T13/T15/T16)
 - `/prepare-checkpoint R1` → `reports/REVIEW_T01-T12.md`; High findings become tasks before T13.
 
 ---

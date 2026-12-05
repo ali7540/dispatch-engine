@@ -3,9 +3,9 @@
 > The agent reads this first in every session and updates it at `/finish-task`. Keep it truthful; it is the project's memory.
 
 ## Current state
-**Phase 1 (T01–T12) is code-complete but not yet fully verified.** The build session had no npm/pip access, so the full `make check` has not run yet.
-What *was* verified in the build session: 51 pure unit tests (domain state machines, pricing, geo, timing, location validation, ids, seed generator) run with Node's test runner through a local shim; migrations 0001–0002 applied cleanly to Postgres 16 with PostGIS types stubbed; the rate-limit Lua script was checked against Redis 7; all 86 TypeScript files parse; the domain folder typechecks under strict flags.
-**Next:** 👤 run `make setup && make up && make migrate && make seed && make check` on your machine (Node ≥ 24.7, Docker running), then commit `package-lock.json`. Fix any failures with `/fix-bug`, tick T01–T12 `[x]`, then do review R1.
+**Phase 1 is done and verified** (2026-12-05): `make check` is green on the human's Mac (lint, typecheck, 6 shared + 116 server tests). R1 review is in `reports/REVIEW_T01-T12.md`.
+**Phase 2 (T13–T22) is in progress.** It's delivered in two drops: Drop A = T13–T18 (dispatch core, offers, rider tasks, sockets); Drop B = T19–T22 (simulator).
+Working mode: the agent writes code in its cloud workspace and runs the pure unit tests plus Lua/SQL checks locally. The human runs `npm install && make check` on the Mac (Docker). The agent can run lint and typecheck directly in the project folder.
 
 ## Environment facts
 | Item | Value | Verified on | By |
@@ -31,8 +31,6 @@ What *was* verified in the build session: 51 pure unit tests (domain state machi
 | Deployed URL | _T38_ | | |
 
 ## Known issues
-- K1 (Phase 1): `make check` has not been run yet (no package access in the build session). Status `[~]` on T01–T12 until it passes.
-- K2: Integration tests, ESLint and full `tsc` have only been syntax-checked, not executed. Expect a few type or lint fixes on first run (ioredis stream-command typings are the most likely spot).
 - K3: Idempotency (lib/idempotency.ts) stores the replayable response *after* the order transaction commits. A crash in between leaves the key "in progress" (retries get 409) until it expires after 24 h. Acceptable for now; follow-up F2.
 
 ## Questions for human
@@ -65,6 +63,7 @@ What *was* verified in the build session: 51 pure unit tests (domain state machi
 | | | | | | |
 
 ## Log
+- 2026-12-05: Phase 1 verified green; T01–T12 ticked; R1 review written (no High findings). Starting Phase 2 Drop A.
 - 2026-12-05: First run on the human's Mac: `npm install` OK (353 pkgs, 0 vulns), docker started. Prettier reformatted 43 files; fixed 1 tsc + 1 eslint error (E004). Lint and typecheck verified clean by the agent via the device shell. Tests pending (need Docker on the Mac). Follow-ups: prom-client deprecated → @prometheus-io/client; ESLint 9 out of support → ESLint 10.
 - 2026-11-30: Phase 1 build (T01–T12): monorepo, Docker infra, server skeleton, shared contracts, migrations and seed, CI, auth, restaurants, orders with idempotency, restaurant lifecycle, outbox relay and stream consumers, rider shifts and location ingest. Decisions: plain `pg` instead of Kysely (ADR-0012); 4-phase plan; built-in argon2. Bugs found and fixed while building: E001–E003. Verification: see Current state. Commits are one per task, reconstructed in task order at the end of the session, so intermediate commits may not build on their own.
 - 2026-11-30: Design: agent pack created (AGENTS/CLAUDE, rules, skills, docs, ADRs, evals, tasks). Decisions: food delivery; Node 26 + TS + Express 5; PostGIS + Redis GEO; Redis Streams + BullMQ; Leaflet + OSM; Python ML service with baselines; read-only copilot via OpenAI-compatible API (Gemini default); 4 web apps; deployment decided later.
