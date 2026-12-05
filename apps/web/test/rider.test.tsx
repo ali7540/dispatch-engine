@@ -30,12 +30,13 @@ const OFFER: OfferView = {
   pickupDistanceM: 650,
   payoutPaise: 4500,
   isBatch: false,
-  sentAt: new Date(Date.now()).toISOString(),
-  expiresAt: new Date(Date.now() + 20_000).toISOString(),
+  // Fixed instants (two Date.now() calls could land 1 ms apart → a 20.001 s offer showing "21s"; ERRORS E014).
+  sentAt: '2026-12-01T12:00:00.000Z',
+  expiresAt: '2026-12-01T12:00:20.000Z',
 };
 
 describe('offer card', () => {
-  it('AC1: the countdown reaches 0 and the card is replaced', () => {
+  it('AC1: the countdown reaches 0 and the card is replaced (regression: E014 fixed fixture times)', () => {
     vi.useFakeTimers({ now: new Date(OFFER.sentAt) });
     function OfferSlot() {
       const [o, set] = useState<OfferView | null>(OFFER);

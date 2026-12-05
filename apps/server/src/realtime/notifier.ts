@@ -9,6 +9,7 @@ import { many } from '../db/pool.ts';
 import { startConsumer, type StreamMessage } from '../events/consumer.ts';
 import { haversineM } from '../domain/geo.ts';
 import { heuristicEtaSec, istHourOf, speedFor } from '../domain/dispatch/estimates.ts';
+import { toAlertView } from '../modules/analytics/service.ts';
 import { findOrder } from '../modules/orders/repo.ts';
 import { presentOrder } from '../modules/orders/presenter.ts';
 import { findOffer } from '../modules/dispatch/repo.ts';
@@ -20,6 +21,8 @@ import { rooms, type SocketData } from './gateway.ts';
 export const TRACKING_THROTTLE_MS = 2000;
 /** Ops map snapshot cadence and size cap. */
 export const OPS_SNAPSHOT_MS = 1000;
+/** New alerts are written by the worker; the API looks for them this often and pushes `ops:alert` (T28). */
+export const ALERT_RELAY_MS = 5000;
 export const OPS_SNAPSHOT_MAX = 5000;
 
 export function createNotifier(io: Server, deps: AppDeps) {
@@ -145,7 +148,27 @@ export function createNotifier(io: Server, deps: AppDeps) {
     }
   }
 
+  /** Alerts newer than the last one pushed go to the ops room (oldest first). Starts from "now", no backfill. */
+  let alertsSince = deps.clock.now();
+  let alertsSinceId = '00000000-0000-0000-0000-000000000000';
+  async function alertsTick(): Promise<number> {
+    const rows = await many<Parameters<typeof toAlertView>[0]>(
+      db,
+      `SELECT id, type, severity, order_id, rider_id, message, created_at, resolved_at FROM alerts
+        WHERE (created_at, id) > ($1::timestamptz, $2::uuid) ORDER BY created_at, id LIMIT 50`,
+      [alertsSince, alertsSinceId],
+    );
+    for (const a of rows) emit(rooms.ops(), SOCKET_EVENTS.opsAlert, toAlertView(a));
+    const last = rows.at(-1);
+    if (last) {
+      alertsSince = last.created_at;
+      alertsSinceId = last.id;
+    }
+    return rows.length;
+  }
+
   return {
+    alertsTick,
     onOrderEvent,
     onOfferEvent,
     onLocation,
@@ -183,8 +206,13 @@ export function createNotifier(io: Server, deps: AppDeps) {
         () => void opsSnapshotTick().catch((err) => deps.logger.warn({ err }, 'ops snapshot failed')),
         OPS_SNAPSHOT_MS,
       );
+      const alertTimer = setInterval(
+        () => void alertsTick().catch((err) => deps.logger.warn({ err }, 'alert relay failed')),
+        ALERT_RELAY_MS,
+      );
       return async () => {
         clearInterval(timer);
+        clearInterval(alertTimer);
         await Promise.all(stops.map((s) => s()));
       };
     },

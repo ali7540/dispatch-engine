@@ -374,7 +374,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 Reassign requires a reason and appears in audit log (e2e).
 
 ### T28: Ops analytics, dispatch config, alerts
-- [ ] Done
+- [~] Code complete 2026-12-05; AC3 (EXPLAIN over 100k fixture orders) comes in the Phase 3 test pass
+- **Evidence (so far):** AC1 `apps/server/test/integration/analytics.test.ts > analytics summary (AC1) > matches hand-computed KPIs for a fixture window, and the zone filter` (p50 2400 s, p90 2880 s, late 50 %, rider wait 150 s, food wait 210 s, acceptance 66.7 %, 1.5 offers/assigned). AC2 `dispatch config (AC2) > config > PUT creates new version, audited; worker picks it up within 10 s (next dispatch attempt)` (decision records strategy NEAREST + new config_version). Also: timeseries bucket filling, 30 s cache, 400/403, weight-range validation, alerts list + live relay (`ops:alert`). Web: `apps/web/test/analytics.test.tsx`. Migration 0004 adds the time/zone indexes.
 - **Depends on:** T27
 - **Read:** PRD FR-OPS-3, -4, -6 · DISPATCH_ENGINE §13 · API §7 analytics/config/alerts
 - **Build:** analytics endpoints (summary, timeseries; SQL with time-range indexes; 30 s cache), KPI cards + charts, zone filter; config page (strategy + weights, versioned, audited, validation ranges); alerts feed (socket + list).

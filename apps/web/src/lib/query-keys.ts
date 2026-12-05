@@ -17,4 +17,7 @@ export const qk = {
   opsRider: (id: string) => ['ops', 'rider', id] as const,
   zones: ['ops', 'zones'] as const,
   audit: ['ops', 'audit'] as const,
+  alerts: ['ops', 'alerts'] as const,
+  dispatchConfig: ['ops', 'config', 'dispatch'] as const,
+  analytics: (what: string, params: Record<string, unknown>) => ['ops', 'analytics', what, params] as const,
 };

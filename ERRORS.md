@@ -18,6 +18,17 @@ Every bug found or fixed goes here (use `/fix-bug`). Newest at the top. An empty
 
 ## Entries
 
+### E014: Rider offer countdown test failed now and then ("21s" instead of "20s")
+- Date: 2026-12-05 · Task: T28 verification run (test from T26) · Area: tests
+- Symptom: `rider.test.tsx > AC1` passed in several runs, then failed once in `make check`.
+- Exact error: `Expected element to have text content: 20s Received: 21s` at `test/rider.test.tsx:49`.
+- Reproduction: whenever the module-level fixture's two `Date.now()` calls fall in different milliseconds.
+- Hypotheses: 1) `sentAt` and `expiresAt` were computed by separate `Date.now()` calls, so the offer could last 20 001 ms, which the countdown (ceil) shows as 21 s (confirmed by reading the fixture; the fake clock starts at `sentAt`). 2) Countdown rounding bug (refuted: ceil is intended, so an offer with 20.001 s left must not show 20 s).
+- Root cause: test fixture depended on wall-clock time (forbidden by testing.md).
+- Fix: fixed ISO instants in the fixture. Assertion unchanged.
+- Regression test: `rider.test.tsx > offer card > AC1: the countdown reaches 0 and the card is replaced (regression: E014 fixed fixture times)`.
+- Lesson: never build test fixtures from `Date.now()`; one fixed instant, everything else derived from it.
+
 ### E013: Ops order list returned `late: null` for undelivered orders
 - Date: 2026-12-05 · Task: T27 · Area: ops
 - Symptom: new `GET /ops/orders` returned `"late": null` instead of `false`; the `late=true` filter would have missed nothing but `late=false` would have matched nothing for open orders.

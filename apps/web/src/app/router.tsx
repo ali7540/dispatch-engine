@@ -8,11 +8,13 @@ import { CustomerHome } from '../features/customer/CustomerHome.tsx';
 import { OrdersPage } from '../features/customer/OrdersPage.tsx';
 import { RestaurantPage } from '../features/customer/RestaurantPage.tsx';
 import { TrackingPage } from '../features/customer/TrackingPage.tsx';
+import { AlertsPage } from '../features/ops/AlertsPage.tsx';
+import { AnalyticsPage } from '../features/ops/AnalyticsPage.tsx';
 import { AuditPage } from '../features/ops/AuditPage.tsx';
+import { ConfigPage } from '../features/ops/ConfigPage.tsx';
 import { LiveMap } from '../features/ops/LiveMap.tsx';
 import { OpsOrdersPage } from '../features/ops/OpsOrdersPage.tsx';
 import { OrderDetailPage } from '../features/ops/OrderDetailPage.tsx';
-import { Placeholder } from '../features/Placeholder.tsx';
 import { EarningsPage } from '../features/rider/EarningsPage.tsx';
 import { RiderHome } from '../features/rider/RiderHome.tsx';
 import { MenuPage } from '../features/restaurant/MenuPage.tsx';
@@ -55,7 +57,9 @@ export const routes: RouteObject[] = [
     { path: 'orders', element: <OpsOrdersPage /> },
     { path: 'orders/:id', element: <OrderDetailPage /> },
     { path: 'audit', element: <AuditPage /> },
-    { path: 'analytics', element: <Placeholder title="Analytics" task="T29" /> },
+    { path: 'analytics', element: <AnalyticsPage /> },
+    { path: 'config', element: <ConfigPage /> },
+    { path: 'alerts', element: <AlertsPage /> },
   ]),
   { path: '*', element: <HomeRedirect /> },
 ];

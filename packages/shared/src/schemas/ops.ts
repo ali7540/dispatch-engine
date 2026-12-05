@@ -166,3 +166,105 @@ export const OpsOrderUpdatedEvent = z.object({
   zoneId: Uuid.optional(),
   late: z.boolean().optional(),
 });
+
+// ---------- T28: analytics, dispatch config, alerts ----------
+export const AnalyticsQuery = z.strictObject({
+  from: IsoDateTime.optional(),
+  to: IsoDateTime.optional(),
+  zoneId: Uuid.optional(),
+});
+
+/** KPIs of DISPATCH_ENGINE §13 over [from, to) by placement time (pickup zone when filtered). Nulls = no data. */
+export const AnalyticsSummary = z.object({
+  from: IsoDateTime,
+  to: IsoDateTime,
+  zoneId: Uuid.nullable(),
+  orders: z.number().int(),
+  delivered: z.number().int(),
+  cancelled: z.number().int(),
+  unassignable: z.number().int(),
+  deliveryP50Sec: z.number().nullable(),
+  deliveryP90Sec: z.number().nullable(),
+  latePct: z.number().nullable(),
+  riderWaitAvgSec: z.number().nullable(),
+  foodWaitAvgSec: z.number().nullable(),
+  offerAcceptancePct: z.number().nullable(),
+  offersPerAssignedOrder: z.number().nullable(),
+  utilisationPct: z.number().nullable(),
+  dispatchLatencyP50Ms: z.number().nullable(),
+  dispatchLatencyP95Ms: z.number().nullable(),
+  dispatchLatencyP99Ms: z.number().nullable(),
+});
+export type AnalyticsSummary = z.infer<typeof AnalyticsSummary>;
+
+export const TIMESERIES_METRICS = [
+  'orders',
+  'delivered',
+  'late_pct',
+  'delivery_p50_sec',
+  'acceptance_pct',
+  'dispatch_p95_ms',
+] as const;
+export type TimeseriesMetric = (typeof TIMESERIES_METRICS)[number];
+
+export const TimeseriesQuery = AnalyticsQuery.extend({
+  metric: z.enum(TIMESERIES_METRICS),
+  bucket: z.enum(['5m', '15m', '1h']).default('15m'),
+});
+export const Timeseries = z.object({
+  metric: z.enum(TIMESERIES_METRICS),
+  bucket: z.enum(['5m', '15m', '1h']),
+  points: z.array(z.object({ t: IsoDateTime, value: z.number().nullable() })),
+});
+export type Timeseries = z.infer<typeof Timeseries>;
+
+/**
+ * Allowed ranges for each scoring weight (DISPATCH_ENGINE §5.2 cost terms; defaults in server domain/dispatch/config.ts).
+ * Wide enough to experiment, narrow enough that one typo can't make a single term dominate everything.
+ */
+export const WEIGHT_RANGES = {
+  food: [0, 10],
+  wait: [0, 10],
+  eta: [0, 10],
+  acc: [0, 2000],
+  stale: [0, 50],
+  load: [0, 1000],
+  batch: [0, 1000],
+  fair: [0, 60],
+} as const;
+
+export const DispatchWeights = z.strictObject(
+  Object.fromEntries(Object.entries(WEIGHT_RANGES).map(([k, [min, max]]) => [k, z.number().min(min).max(max)])) as {
+    [K in keyof typeof WEIGHT_RANGES]: z.ZodNumber;
+  },
+);
+export type DispatchWeights = z.infer<typeof DispatchWeights>;
+
+export const DispatchConfigView = z.object({
+  version: z.number().int(),
+  strategy: z.enum(DISPATCH_STRATEGIES),
+  weights: DispatchWeights,
+  reason: z.string().nullable(),
+  updatedBy: z.string().nullable(),
+  updatedAt: IsoDateTime.nullable(),
+});
+export type DispatchConfigView = z.infer<typeof DispatchConfigView>;
+
+export const UpdateDispatchConfigRequest = z.strictObject({
+  strategy: z.enum(DISPATCH_STRATEGIES),
+  weights: DispatchWeights,
+  reason: z.string().trim().min(3).max(200),
+});
+export type UpdateDispatchConfigRequest = z.infer<typeof UpdateDispatchConfigRequest>;
+
+export const AlertView = z.object({
+  id: Uuid,
+  type: z.string(),
+  severity: z.enum(['info', 'warn', 'critical']),
+  orderId: Uuid.nullable(),
+  riderId: Uuid.nullable(),
+  message: z.string(),
+  createdAt: IsoDateTime,
+  resolvedAt: IsoDateTime.nullable(),
+});
+export type AlertView = z.infer<typeof AlertView>;

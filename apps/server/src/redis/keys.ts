@@ -7,6 +7,8 @@ export const keys = {
   riderReservation: (riderId: string) => `de:rider:${riderId}:reservation`,
   stream: (name: 'orders' | 'offers' | 'riders' | 'locations' | 'dlq') => `de:stream:${name}`,
   rateLimit: (bucket: string, subject: string) => `de:rl:${bucket}:${subject}`,
+  /** Short-lived cache of an analytics response (T28, 30 s TTL). */
+  analyticsCache: (hash: string) => `de:cache:analytics:${hash}`,
   processed: (consumer: string, eventId: string) => `de:processed:${consumer}:${eventId}`,
   lastHistorySample: (riderId: string) => `de:rider:${riderId}:last-history`,
 } as const;

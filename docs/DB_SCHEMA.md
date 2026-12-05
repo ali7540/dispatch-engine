@@ -250,6 +250,15 @@ Filled `actual_sec` when AT_PICKUP. Index `(model_version, created_at)` → onli
 | `de:rider:{id}` field `idle_since` | hash field | — | ms when the rider last became free (fairness term) |
 | `de:socket.io*` | adapter | managed | Socket.IO Redis adapter pub/sub |
 
+### Migration 0004 — analytics indexes (T28)
+| Index | Query served |
+|---|---|
+| `orders (placed_at DESC, id DESC)` | `GET /ops/orders` newest first + cursor; analytics KPIs and time series over a time window |
+| `orders (pickup_zone_id, placed_at DESC)` | analytics and order list filtered by zone |
+| `order_events (aggregate_id) WHERE type = 'order.unassignable'` | "orders that ever hit UNASSIGNABLE" KPI |
+| `offers (sent_at)` | acceptance-rate time series |
+| `alerts (created_at DESC, id DESC)` | `GET /ops/alerts` and the API's live alert relay |
+
 ## Change log
 | Date | Migration | Change |
 |---|---|---|
@@ -257,3 +266,4 @@ Filled `actual_sec` when AT_PICKUP. Index `(model_version, created_at)` → onli
 | 2026-11-30 | 0001_init | All tables, enums and indexes from §3 (copilot views come later, in T33) |
 | 2026-12-05 | 0003_event_sequence | `order_events.seq` identity column; timeline + relay ordered by seq (E005) |
 | 2026-11-30 | 0002_grants | dispatch_app DML grants + default privileges; roles created by infra/postgres/init/01-roles.sh |
+| 2026-12-05 | 0004_analytics_indexes | Analytics + ops order-list indexes (T27/T28) |

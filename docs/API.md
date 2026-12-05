@@ -137,12 +137,12 @@ Order = {
 | POST | `/ops/orders/:id/retry-dispatch` | UNASSIGNABLE → DISPATCHING, audited |
 | GET | `/ops/zones` | `[{id,name,boundary(GeoJSON)}]` |
 | GET | `/ops/zones/:id/stats?window=15m|1h` | `{onlineRiders, idleRiders, activeOrders, avgPickupEtaSec, lateOrders}` |
-| GET | `/ops/analytics/summary?from&to&zoneId?` | KPIs from DISPATCH_ENGINE §13 |
-| GET | `/ops/analytics/timeseries?metric&bucket=5m|15m|1h&from&to&zoneId?` | `{points:[{t, value}]}` |
+| GET | `/ops/analytics/summary?from&to&zoneId?` | `AnalyticsSummary` = DISPATCH_ENGINE §13 KPIs over orders **placed** in [from, to) (default last 24 h, max 31 days; zone = pickup zone): orders, delivered, cancelled, unassignable, deliveryP50/P90Sec, latePct, riderWaitAvgSec, foodWaitAvgSec, offerAcceptancePct, offersPerAssignedOrder, utilisationPct (approx.), dispatchLatencyP50/95/99Ms. Cached 30 s (T28) |
+| GET | `/ops/analytics/timeseries?metric&bucket=5m\|15m\|1h&from&to&zoneId?` | `metric ∈ orders, delivered, late_pct, delivery_p50_sec, acceptance_pct, dispatch_p95_ms` → `{metric, bucket, points:[{t, value}]}`, every bucket present (counts 0, rates null when empty), ≤ 2000 points, cached 30 s |
 | GET | `/ops/demand/forecast?horizonMin=60` | `{generatedAt, modelVersion, zones:[{zoneId, buckets:[{start, predicted}], availableRiders, suggestion?}]}` |
-| GET | `/ops/config/dispatch` | `{version, strategy, weights, updatedBy, updatedAt}` |
-| PUT | `/ops/config/dispatch` | `{strategy:"NEAREST"|"SMART", weights:{...}, reason}` → new version, audited |
-| GET | `/ops/alerts?cursor` | `[{id,type,severity,orderId?,riderId?,message,createdAt}]` |
+| GET | `/ops/config/dispatch` | `{version, strategy, weights, reason, updatedBy (name), updatedAt}` |
+| PUT | `/ops/config/dispatch` | `{strategy:"NEAREST"\|"SMART", weights:{all 8, ranges in shared WEIGHT_RANGES}, reason (3..200)}` → new version, audited `UPDATE_DISPATCH_CONFIG` (before/after in details); the engine reads it on its next attempt |
+| GET | `/ops/alerts?limit&cursor` | `{items:[{id,type,severity,orderId,riderId,message,createdAt,resolvedAt}], nextCursor}` newest first; new alerts are also pushed live as `ops:alert` (API polls every 5 s) |
 | GET | `/ops/audit?limit&cursor` | `{items:[{id, actorUserId, actorName, action, targetType, targetId, reason, details, createdAt}], nextCursor}` newest first (T27) |
 
 `DispatchDecision = { id, orderId, attemptNo, strategy, decidedAt, latencyMs, radiusM, candidatesConsidered, chosenRiderId, weights, modelVersions:{eta, acceptance}, candidates:[CandidateBreakdown ≤10] }` (see DISPATCH_ENGINE §5.3)
@@ -194,6 +194,7 @@ All payload schemas: `packages/shared/src/events.ts`.
 | Date | Change |
 |---|---|
 | 2026-11-30 | v1 drafted |
+| 2026-12-05 | T28: analytics summary/timeseries (cached 30 s), versioned dispatch config with weight ranges, alerts list + live relay |
 | 2026-12-05 | T27: ops orders list/detail, reassign (no riderId in v1), zones, rider detail, audit; ops socket payload schemas in shared |
 | 2026-12-05 | T26: `GET /rider/shift`; `rider:task-updated` / `rider:offer-cancelled` payload schemas in shared |
 | 2026-12-05 | T24: `OrderTracking` shape; `order:status` / `order:rider-location` payload schemas in `packages/shared` (validated by the web client) |

@@ -335,7 +335,7 @@ export async function insertAudit(
     actorUserId: string;
     action: string;
     targetType: string;
-    targetId: string;
+    targetId: string | null;
     reason: string;
     details?: Record<string, unknown>;
     at: Date;
