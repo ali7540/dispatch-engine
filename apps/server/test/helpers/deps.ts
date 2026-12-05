@@ -14,6 +14,10 @@ import type { AppDeps } from '../../src/deps.ts';
 import { FixedClock, SeededRng } from '../../src/lib/clock.ts';
 import { createMetrics } from '../../src/lib/metrics.ts';
 import { RecordingDispatchScheduler } from '../../src/modules/orders/dispatch-scheduler.ts';
+import { JobScheduler } from '../../src/jobs/scheduler.ts';
+import { createDispatchScheduler } from '../../src/modules/dispatch/scheduler.ts';
+import { engineFor } from '../../src/bootstrap.ts';
+import { jobHandlers } from '../../src/worker.ts';
 import { createRedis, flushTestDb } from '../../src/redis/client.ts';
 
 export const TEST_NOW = '2026-12-01T12:00:00.000Z';
@@ -44,6 +48,8 @@ export const ALL_TABLES = [
 
 export interface TestContext {
   deps: AppDeps;
+  /** Run every delayed job that is due at the (fixed) clock time — instead of waiting for real timers. */
+  runJobs(): Promise<number>;
   app: Express;
   clock: FixedClock;
   scheduler: RecordingDispatchScheduler;
@@ -53,25 +59,34 @@ export interface TestContext {
   close(): Promise<void>;
 }
 
-export async function createTestContext(overrides: Partial<AppDeps> = {}): Promise<TestContext> {
+/**
+ * @param opts.realDispatch use the real dispatch scheduler/engine (Phase 2 tests). Default: a recording
+ *   scheduler, so order-lifecycle tests can assert what would be scheduled without dispatching.
+ */
+export async function createTestContext(overrides: Partial<AppDeps> = {}, opts: { realDispatch?: boolean } = {}): Promise<TestContext> {
   const settings: Settings = loadSettings(process.env); // vitest injects .env.test
   const clock = new FixedClock(TEST_NOW);
   const scheduler = new RecordingDispatchScheduler();
+  const redis = createRedis(settings.redisUrl);
+  const jobs = new JobScheduler(redis, clock, silentLogger);
   const deps: AppDeps = {
     settings,
     db: createPool(settings.databaseUrl, 5),
-    redis: createRedis(settings.redisUrl),
+    redis,
     clock,
     rng: new SeededRng(42),
     logger: silentLogger,
     metrics: createMetrics(false),
+    jobs,
     dispatchScheduler: scheduler,
     ...overrides,
   };
+  if (opts.realDispatch) deps.dispatchScheduler = createDispatchScheduler(jobs, () => engineFor(deps));
   const ownerPool = createPool(settings.databaseUrlMigrate, 2);
   const ctx: TestContext = {
     deps,
     app: buildApp(deps),
+    runJobs: () => deps.jobs.runDue(jobHandlers(deps)),
     clock,
     scheduler,
     ownerPool,

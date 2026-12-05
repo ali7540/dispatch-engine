@@ -244,8 +244,11 @@ Filled `actual_sec` when AT_PICKUP. Index `(model_version, created_at)` → onli
 | `de:rl:{bucket}:{userId}` | zset/string | window | rate limiting |
 | `de:dispatch:ranked:{orderId}` | string (json) | 30 s | cached ranked candidates |
 | `de:processed:{consumer}:{eventId}` | string | 24 h | consumer idempotency |
-| `bull:*` | BullMQ | managed | queues |
-| `socket.io#*` | adapter | managed | socket pub/sub |
+| `de:jobs:due` / `de:jobs:processing` | zset | none | delayed jobs by run time / claimed with lease (ADR-0013) |
+| `de:jobs:data` | hash | none | job id → {name, data, attempts} |
+| `de:jobs:dead` | list | none | jobs that failed 5 times |
+| `de:rider:{id}` field `idle_since` | hash field | — | ms when the rider last became free (fairness term) |
+| `de:socket.io*` | adapter | managed | Socket.IO Redis adapter pub/sub |
 
 ## Change log
 | Date | Migration | Change |

@@ -29,7 +29,7 @@ Spec: `docs/DISPATCH_ENGINE.md`. These invariants are **never** relaxed to make 
 - Rider reservation is atomic (Lua script `reserve-rider.lua`): it checks status + capacity + no pending offer and sets RESERVED with a TTL = offer TTL + 5 s. Never "read then write" across two round trips.
 - Postgres is the source of truth for orders and offers. Redis is the source of truth for **live** rider location/availability and must be rebuildable from Postgres (`rebuildRiderState()`); test that function.
 - When Redis and Postgres disagree, Postgres wins; log `state_drift` with both values and repair.
-- Offer expiry is a BullMQ delayed job with `jobId = offer-expiry:{offerId}`. The handler must be safe to run after the offer was accepted (no-op).
+- Offer expiry is a delayed job (ADR-0013) with id `offer-expiry:{offerId}`. The handler must be safe to run after the offer was accepted (no-op).
 - Any retry loop has a max attempt count and backoff with jitter; no unbounded loops.
 
 ## Location ingestion

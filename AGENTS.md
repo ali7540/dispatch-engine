@@ -16,7 +16,7 @@ Product spec: `docs/PRD.md`. Algorithm: `docs/DISPATCH_ENGINE.md`.
 | Backend | Express 5, one codebase `apps/server`, two processes: **api** and **worker** |
 | Validation / contracts | Zod schemas in `packages/shared` (used by server + web) |
 | DB | PostgreSQL 17 + PostGIS 3.5, `pg` driver with plain parameterised SQL in repo files, SQL migrations (ADR-0012) |
-| Live state | Redis 7+ (GEO, hashes, Lua scripts), Redis Streams for events, BullMQ for delayed jobs |
+| Live state | Redis 7+ (GEO, hashes, Lua scripts), Redis Streams for events, a small Redis delayed-job scheduler (ADR-0013) |
 | Realtime | Socket.IO with Redis adapter |
 | Auth | Email + password (argon2id), JWT access token (`jose`), rotating refresh token in httpOnly cookie |
 | Frontend | React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + TanStack Query + React Router; Leaflet + react-leaflet 5 + OpenStreetMap tiles |
@@ -87,7 +87,7 @@ dispatch-engine/
 │   │   ├── src/domain/          # PURE logic: state machines, dispatch scoring, geo math (no I/O)
 │   │   ├── src/modules/<name>/  # routes.ts, service.ts, repo.ts, schemas.ts (auth, orders, riders, restaurants, dispatch, ops, copilot)
 │   │   ├── src/events/          # outbox relay, stream consumers, event types
-│   │   ├── src/jobs/            # BullMQ queues + processors (offer-expiry, dispatch-trigger, sweeper)
+│   │   ├── src/jobs/            # delayed-job scheduler (ADR-0013) + staleness sweeper
 │   │   ├── src/realtime/        # socket.io gateway, rooms, throttling
 │   │   ├── src/clients/         # ml client, llm client (interfaces + real + fake)
 │   │   ├── src/app.ts           # buildApp(deps) — DI root, no listen()

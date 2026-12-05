@@ -33,7 +33,7 @@ paths:
 - Every key that is not a permanent index has a TTL.
 
 ## Jobs & streams
-- BullMQ queues: `dispatch-trigger`, `offer-expiry`, `rider-sweeper`, `outbox-relay`, `ml-refresh`. Deterministic `jobId`s (e.g. `offer-expiry:{offerId}`) so retries don't duplicate.
+- Delayed jobs use `src/jobs/scheduler.ts` (ADR-0013): `dispatch-trigger`, `dispatch-attempt`, `offer-expiry`. Deterministic job ids (e.g. `offer-expiry:{offerId}`) so rescheduling replaces instead of duplicating. Handlers must be idempotent (re-check state first).
 - Stream consumers use consumer groups, `XACK` only after successful processing, a retry count, and move a message to `de:stream:dlq` after 5 failures.
 - Workers must shut down gracefully (SIGTERM → stop taking jobs → finish in-flight → close connections).
 

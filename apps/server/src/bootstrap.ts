@@ -3,9 +3,11 @@ import { createLogger } from './config/logger.ts';
 import { loadSettings, type Settings } from './config/settings.ts';
 import { createPool } from './db/pool.ts';
 import type { AppDeps } from './deps.ts';
+import { JobScheduler } from './jobs/scheduler.ts';
 import { systemClock, systemRng } from './lib/clock.ts';
 import { createMetrics } from './lib/metrics.ts';
-import { noopDispatchScheduler } from './modules/orders/dispatch-scheduler.ts';
+import { createDispatchEngine, type DispatchEngine } from './modules/dispatch/engine.ts';
+import { createDispatchScheduler } from './modules/dispatch/scheduler.ts';
 import { createRedis } from './redis/client.ts';
 
 export function createRealDeps(settings: Settings = loadSettings()): AppDeps {
@@ -14,7 +16,8 @@ export function createRealDeps(settings: Settings = loadSettings()): AppDeps {
   db.on('error', (err) => logger.error({ err }, 'postgres idle client error'));
   const redis = createRedis(settings.redisUrl);
   redis.on('error', (err) => logger.error({ err }, 'redis error'));
-  return {
+  const jobs = new JobScheduler(redis, systemClock, logger);
+  const deps: AppDeps = {
     settings,
     db,
     redis,
@@ -22,8 +25,21 @@ export function createRealDeps(settings: Settings = loadSettings()): AppDeps {
     rng: systemRng,
     logger,
     metrics: createMetrics(),
-    dispatchScheduler: noopDispatchScheduler, // replaced in T15
+    jobs,
+    dispatchScheduler: createDispatchScheduler(jobs, () => engineFor(deps)),
   };
+  return deps;
+}
+
+/** One dispatch engine per deps object (created lazily to avoid a construction cycle). */
+const engines = new WeakMap<AppDeps, DispatchEngine>();
+export function engineFor(deps: AppDeps): DispatchEngine {
+  let e = engines.get(deps);
+  if (!e) {
+    e = createDispatchEngine(deps);
+    engines.set(deps, e);
+  }
+  return e;
 }
 
 export async function closeDeps(deps: AppDeps): Promise<void> {

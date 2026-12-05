@@ -1,5 +1,6 @@
 // Test data builders. They insert real rows into the TEST database and return what tests need.
 // Ids are fresh uuidv7s; locations default to central Bengaluru.
+import request from 'supertest';
 import type { Role } from '@de/shared';
 import type { Pool } from 'pg';
 import type { LatLng } from '../../src/domain/geo.ts';
@@ -7,6 +8,7 @@ import { pointEwkt, polygonEwkt } from '../../src/lib/geo-sql.ts';
 import { uuidv7 } from '../../src/lib/ids.ts';
 import { hashPassword } from '../../src/lib/password.ts';
 import { issueAccessToken } from '../../src/modules/auth/tokens.ts';
+import { setOnShift, writePing } from '../../src/modules/riders/live-state.ts';
 import type { TestContext } from './deps.ts';
 
 export const PASSWORD = 'correct-horse-battery';
@@ -113,4 +115,40 @@ export function orderBody(r: TestRestaurant, over: Record<string, unknown> = {})
     dropAddress: '42 Customer Street',
     ...over,
   };
+}
+
+// ---------- Phase 2 helpers ----------
+
+/** A rider on shift at `at`, with a fresh GPS ping (now − 1 s). Writes the same Redis state the API would. */
+export async function makeOnlineRider(t: TestContext, at: LatLng, opts: { idleMinutes?: number } = {}): Promise<TestUser> {
+  const rider = await makeUser(t, 'rider');
+  const now = t.clock.now().getTime();
+  const shiftId = uuidv7();
+  await t.deps.db.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, $3)`, [shiftId, rider.id, new Date(now)]);
+  await t.deps.db.query(`UPDATE riders SET live_status = 'IDLE' WHERE id = $1`, [rider.id]);
+  await setOnShift(t.deps.redis, rider.id, shiftId, 2, now - (opts.idleMinutes ?? 0) * 60_000);
+  await writePing(t.deps.redis, rider.id, { lat: at.lat, lng: at.lng, accuracyM: 10, recordedAtMs: now - 1000 });
+  return rider;
+}
+
+/** Move a rider (fresh ping at the current clock time). */
+export async function moveRider(t: TestContext, riderId: string, at: LatLng): Promise<void> {
+  await writePing(t.deps.redis, riderId, { lat: at.lat, lng: at.lng, accuracyM: 10, recordedAtMs: t.clock.now().getTime() });
+}
+
+/** Customer places an order and the restaurant accepts it; returns ids and the dispatch time. */
+export async function acceptedOrder(t: TestContext, r: TestRestaurant, prepSec = 1200): Promise<{ orderId: string; customer: TestUser; dispatchAt: Date }> {
+  const customer = await makeUser(t, 'customer');
+  const placed = await request(t.app)
+    .post('/api/v1/orders')
+    .set('authorization', `Bearer ${customer.token}`)
+    .set('idempotency-key', uuidv7())
+    .send(orderBody(r));
+  if (placed.status !== 201) throw new Error(`place failed: ${JSON.stringify(placed.body)}`);
+  const accepted = await request(t.app)
+    .post(`/api/v1/orders/${placed.body.id}/accept`)
+    .set('authorization', `Bearer ${r.owner.token}`)
+    .send({ prepSec });
+  if (accepted.status !== 200) throw new Error(`accept failed: ${JSON.stringify(accepted.body)}`);
+  return { orderId: placed.body.id, customer, dispatchAt: new Date(accepted.body.dispatchAt) };
 }

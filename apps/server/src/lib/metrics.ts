@@ -8,6 +8,10 @@ export interface Metrics {
   locationPings: Counter<'outcome' | 'reason'>;
   outboxPublished: Counter;
   consumerFailures: Counter<'consumer'>;
+  dispatchDecision: Histogram<'strategy' | 'outcome'>;
+  dispatchCandidates: Histogram;
+  offers: Counter<'outcome'>;
+  socketEmits: Counter<'event'>;
 }
 
 export function createMetrics(collectDefaults = true): Metrics {
@@ -37,6 +41,31 @@ export function createMetrics(collectDefaults = true): Metrics {
       name: 'stream_consumer_failures_total',
       help: 'Stream consumer handler failures',
       labelNames: ['consumer'],
+      registers: [registry],
+    }),
+    dispatchDecision: new Histogram({
+      name: 'dispatch_decision_duration_seconds',
+      help: 'Time to search, score and reserve a rider for one dispatch attempt',
+      labelNames: ['strategy', 'outcome'],
+      buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1],
+      registers: [registry],
+    }),
+    dispatchCandidates: new Histogram({
+      name: 'dispatch_candidates_evaluated',
+      help: 'Eligible candidates scored per dispatch attempt',
+      buckets: [0, 1, 3, 5, 10, 20, 50],
+      registers: [registry],
+    }),
+    offers: new Counter({
+      name: 'dispatch_offers_total',
+      help: 'Offers by outcome (sent, accepted, declined, expired, cancelled)',
+      labelNames: ['outcome'],
+      registers: [registry],
+    }),
+    socketEmits: new Counter({
+      name: 'socket_emits_total',
+      help: 'Socket.IO events emitted by type',
+      labelNames: ['event'],
       registers: [registry],
     }),
   };

@@ -1,7 +1,7 @@
-// Rider contracts (shift + location) — docs/API.md §6. Offers/tasks are added in Phase 2.
+// Rider contracts — docs/API.md §6: shift, location, offers, tasks, earnings.
 import { z } from 'zod';
-import { LOCATION_REJECT_REASONS, RIDER_LIVE_STATUSES } from '../enums.ts';
-import { IsoDateTime, Uuid } from './common.ts';
+import { DECLINE_REASONS, LOCATION_REJECT_REASONS, ORDER_STATUSES, RIDER_LIVE_STATUSES } from '../enums.ts';
+import { IsoDateTime, LatLng, Paise, Uuid } from './common.ts';
 
 export const LocationPing = z.strictObject({
   lat: z.number().min(-90).max(90),
@@ -22,3 +22,36 @@ export const LocationBatchResponse = z.object({
 });
 
 export const ShiftResponse = z.object({ shiftId: Uuid, status: z.enum(RIDER_LIVE_STATUSES) });
+
+// ---------- Phase 2: offers, tasks, earnings ----------
+export const DeclineOfferRequest = z.strictObject({ reason: z.enum(DECLINE_REASONS) });
+
+export const OfferView = z.object({
+  id: Uuid,
+  orderId: Uuid,
+  restaurant: z.object({ name: z.string(), location: LatLng }),
+  dropArea: z.object({ zoneName: z.string(), approxDistanceM: z.number().int() }),
+  pickupDistanceM: z.number().int().nullable(),
+  payoutPaise: Paise,
+  isBatch: z.boolean(),
+  sentAt: IsoDateTime,
+  expiresAt: IsoDateTime,
+});
+export type OfferView = z.infer<typeof OfferView>;
+
+export const RiderTask = z.object({
+  orderId: Uuid,
+  status: z.enum(ORDER_STATUSES),
+  nextAction: z.enum(['ARRIVE_PICKUP', 'PICK_UP', 'DELIVER']),
+  restaurant: z.object({ name: z.string(), location: LatLng }),
+  drop: LatLng,
+  dropAddress: z.string(),
+  foodReady: z.boolean(),
+  payoutPaise: Paise,
+});
+export type RiderTask = z.infer<typeof RiderTask>;
+
+export const EarningsQuery = z.strictObject({ date: z.iso.date().optional() });
+export const Earnings = z.object({ date: z.string(), deliveries: z.number().int(), payoutPaise: Paise, onlineSec: z.number().int() });
+
+export const RetryDispatchRequest = z.strictObject({ reason: z.string().trim().min(1).max(200) });

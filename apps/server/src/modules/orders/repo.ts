@@ -223,6 +223,14 @@ const UPDATABLE = {
   dispatchingAt: 'dispatching_at',
   cancelledAt: 'cancelled_at',
   cancelReason: 'cancel_reason',
+  assignedRiderId: 'assigned_rider_id',
+  assignedAt: 'assigned_at',
+  atPickupAt: 'at_pickup_at',
+  pickedUpAt: 'picked_up_at',
+  deliveredAt: 'delivered_at',
+  riderPayoutPaise: 'rider_payout_paise',
+  dispatchAttempts: 'dispatch_attempts',
+  autoRetries: 'auto_retries',
 } as const;
 export type OrderPatch = Partial<Record<keyof typeof UPDATABLE, unknown>>;
 

@@ -41,7 +41,7 @@ export function testDeps(overrides: Partial<AppDeps> = {}): AppDeps {
 |---|---|---|---|---|
 | Postgres | — | real (test DB) | real (test DB) | real (dev DB) |
 | Redis | — | real (test DB 15) | real | real |
-| BullMQ | — | real on test Redis | real | real |
+| Delayed jobs (ADR-0013) | — | real on test Redis, run via `t.runJobs()` after moving the FixedClock | real | real |
 | ML service | Fake | Fake (+ one contract test against a stub HTTP server) | Fake | real if running, else fallback |
 | LLM | Fake | Fake (scripted tool calls) | Fake | not used |
 | Clock | Fixed | Fixed/controllable | real with short TTLs | real |

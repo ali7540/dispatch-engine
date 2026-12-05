@@ -104,8 +104,11 @@ export function createOrderService(deps: AppDeps) {
           dispatchAt: updated.dispatchAt,
         });
       }
-      if (effect === 'CANCEL_DISPATCH') await dispatchScheduler.cancel(updated.id);
-      // RELEASE_RIDER / START_DISPATCH are handled by the dispatch module (Phase 2).
+      if (effect === 'CANCEL_DISPATCH') {
+        const release = t.value.effects.includes('RELEASE_RIDER') ? order.assignedRiderId : null;
+        await dispatchScheduler.cancel(updated.id, release);
+      }
+      // RELEASE_RIDER is handled together with CANCEL_DISPATCH above (cancel) or by the delivery module.
     }
     log.info({ orderId: order.id, action, from: order.status, to: t.value.to }, 'order transition');
     return updated;
