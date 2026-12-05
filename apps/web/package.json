@@ -3,5 +3,40 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Placeholder — built in a later phase (see TASKS.md)."
+  "description": "One Vite + React app with four role areas: customer, restaurant, rider, ops (TASKS T23–T29).",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:unit": "vitest run",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@de/shared": "*",
+    "@tanstack/react-query": "^5.101.0",
+    "leaflet": "^1.9.4",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "react-leaflet": "^5.0.0",
+    "react-router": "^8.1.0",
+    "socket.io-client": "^4.8.0",
+    "zod": "^4.4.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0",
+    "@tailwindcss/vite": "^4.2.2",
+    "@testing-library/jest-dom": "^6.6.0",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.0",
+    "@types/leaflet": "^1.9.20",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "jsdom": "^27.0.0",
+    "tailwindcss": "^4.2.2",
+    "vite": "^8.0.0",
+    "vitest": "^4.1.0"
+  }
 }

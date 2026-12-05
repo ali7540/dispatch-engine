@@ -18,6 +18,60 @@ Every bug found or fixed goes here (use `/fix-bug`). Newest at the top. An empty
 
 ## Entries
 
+### E011: Flaky "concurrent accept and cancel" test depended on request timing
+- Date: 2026-12-05 · Task: T23 (verification run) · Area: tests
+- Symptom: `make check` passed once, then failed on the next run with both requests returning 200.
+- Exact error: `orders.test.ts > restaurant lifecycle (T10) > concurrent accept and cancel → exactly one wins, version increments once`: `AssertionError: expected [ 200, 200 ] to deeply equal [ 200, 409 ]`.
+- Reproduction: run `orders.test.ts` repeatedly; fails when the accept request commits before the cancel request loads the order.
+- Hypotheses: 1) the test is timing-dependent: the canceller was **ops**, and `CANCEL_RULES` (DISPATCH_ENGINE §2.1) let ops cancel an ACCEPTED order, so if the two requests run one after the other both are valid (confirmed from `domain/order-state.ts`). 2) the conditional update (`WHERE status AND version`) lets two writers through (refuted: `updateOrderIf` checks both and returns null → 409 on a stale version; INV-4 tests pass).
+- Root cause: the test asserted mutual exclusion between two actions that are not mutually exclusive when they run in sequence. Production code is correct.
+- Fix: the canceller is now the **customer**, who may cancel only from PLACED, so accept and cancel exclude each other in every ordering (version check when they overlap, state check when they don't). The assertion (`[200, 409]`, version 2) is unchanged. 8/8 repeated runs pass.
+- Regression test: `orders.test.ts > restaurant lifecycle (T10) > regression: E011 concurrent accept and cancel → exactly one wins, version increments once`.
+- Lesson: a concurrency test must pick actions that conflict in every interleaving, or it is really testing scheduler timing.
+
+### E010: Web AC3 test saw `localStorage` as undefined under Node 26
+- Date: 2026-12-05 · Task: T23 · Area: tests
+- Symptom: first `make check` with the web app: 12/13 web tests passed; the AC3 "token stays out of web storage" test crashed. Node printed `ExperimentalWarning: localStorage is not available because --localstorage-file was not provided`.
+- Exact error: `TypeError: Cannot read properties of undefined (reading 'length')` at `test/auth.test.tsx:22` (`localStorage.length`).
+- Reproduction: `cd apps/web && npx vitest run test/auth.test.tsx` on Node 26.14.
+- Hypotheses: 1) Node ≥ 25 ships a built-in Web Storage global (an accessor on `globalThis` that returns undefined without `--localstorage-file`), and Vitest's jsdom environment does not overwrite globals that already exist (confirmed: `node -e "Object.getOwnPropertyDescriptor(globalThis,'localStorage')"` shows a getter; with `--no-experimental-webstorage` the key is gone). 2) The auth code clears storage (refuted: the code never touches web storage).
+- Root cause: Node's own `localStorage` shadowed jsdom's, so the test environment did not behave like a browser.
+- Fix: `apps/web/vite.config.ts` runs test workers with `execArgv: ['--no-experimental-webstorage']`, so jsdom provides `localStorage`/`sessionStorage`. The AC3 assertion is unchanged.
+- Regression test: `apps/web/test/auth.test.tsx > session storage (AC3) > regression: E010 web storage globals are jsdom's Storage, not Node 26's built-in`.
+- Lesson: on new Node majors, check for built-in browser-like globals (fetch, WebSocket, localStorage) that can shadow jsdom's in tests.
+
+### E009: Riders starting a new shift were swept offline within seconds (stale GPS from the previous shift)
+- Date: 2026-12-05 · Task: T22 · Area: riders
+- Symptom: second live run (`make sim RIDERS=200`, 25 min): `ping 409 RIDER_UNAVAILABLE` 69,760 times, 0 accepted pings, 0 offers, 0 deliveries. Invariants still passed. Also `fetch failed` 8,948 times.
+- Exact error: `{"error":{"code":"RIDER_UNAVAILABLE","message":"Start a shift before sharing location"}}` on `POST /rider/location`.
+- Reproduction: rider with a shift that ended > 2 min ago starts a new shift; run the sweeper before the first new ping lands.
+- Hypotheses: 1) `setOnShift` keeps `last_ping_at`/`lat`/`lng` from the previous shift, and the sweeper only falls back to the shift start when `last_ping_at` is missing — so a new shift looks 25 min silent and is ended at the next sweep (≤ 10 s) (confirmed in code; regression test); 2) the first run never showed it because those riders had never had a shift (confirmed: run 1 had 26,800 accepted pings). For the `fetch failed` errors: 3) 500 agents firing at once exceed macOS's default 256 open files per process (likely; the errors were concentrated in the 300 restaurant agents); 4) Node's 5 s keep-alive timeout racing client socket reuse (possible contributor).
+- Root cause: live rider state was not reset between shifts, and the sweeper measured silence from a stale timestamp. Real-world effect: any rider coming back for a second shift would be logged out within seconds.
+- Fix: `setOnShift` deletes the old position fields (a new shift has no position until its first fresh ping, INV-6); the sweeper measures silence from `max(last ping, shift start)`. API server keep-alive raised to 65 s. Live driver: at most 64 requests in flight, one retry on network errors with the cause code in the error key, restarts the shift if the server ended it, drop points clamped to the service area (removes the 21 `OUT_OF_SERVICE_AREA` order errors).
+- Regression test: `delivery.test.ts > staleness sweeper (T17) > regression: E009 a new shift is not swept because of the previous shift's old GPS`.
+- Lesson: state that outlives a session (Redis hashes) must be explicitly reset at session start; test a second session, not only the first.
+
+### E008: First live run delivered nothing and reported 4,897 unexplained API errors
+- Date: 2026-12-05 · Task: T22 · Area: tests (simulator)
+- Symptom: `make sim RIDERS=200 MINUTES=10`: invariants all passed, but 17 orders, 0 delivered, `apiErrors: 4897`.
+- Exact error: no breakdown was recorded (the driver only counted errors).
+- Hypotheses: 1) 10 minutes is shorter than one order's life (prep 8–24 min + SMART dispatch ~12 min before ready + riding) — confirmed by arithmetic; 2) only 17 orders because the time-of-day demand curve scales 600/h down to ~150/h at 16:30 — confirmed; 3) riders at a pickup pinged every second and could send two pings with the same timestamp in one tick (server rejects OUT_OF_ORDER, rate limit 3 per 3 s) — confirmed in code, share of the 4,897 unknown; 4) the API restarting mid-run (watch mode reload after an edit) made every call fail for a few seconds — likely contributor.
+- Root cause: driver design errors (demo length vs order lifetime, demand curve in a wall-clock demo, ping pacing) plus no error diagnostics.
+- Fix: flat order rate; `--prep 5-10` and `--minutes 25` defaults; at most one ping per second with increasing timestamps; picked-up retried every 10 s instead of every second; every failure recorded by kind (`Errors by kind:` in the output).
+- Regression test: none automated (needs a running stack); verified by the next live run's error breakdown.
+- Lesson: a test driver must explain its own failures; count errors by kind from day one.
+
+### E007: API crashed at startup with "node:crypto does not provide an export named 'argon2'"
+- Date: 2026-12-05 · Task: T22 · Area: infra
+- Symptom: `make dev-api` exited immediately in a new terminal; `make sim` then failed with ECONNREFUSED on port 3000.
+- Exact error: `SyntaxError: The requested module 'node:crypto' does not provide an export named 'argon2'` (Node v24.4.0).
+- Reproduction: start the API with Node < 24.7.
+- Hypotheses: 1) wrong Node in that shell (confirmed: v24.4.0; `make check` had passed in a shell with a newer Node via nvm).
+- Root cause: `crypto.argon2` exists only from Node 24.7; the named ESM import fails during module linking, before any version check could run. The root `engines` field only warns.
+- Fix: `lib/password.ts` imports `node:crypto` as a namespace and throws a clear "needs Node >= 24.7, run nvm install && nvm use" error. Human: `nvm alias default 26`.
+- Regression test: none automated (the test runner itself runs on a supported Node); the message is checked by starting the API on an old Node.
+- Lesson: for features newer than the oldest Node someone might use, feature-detect at runtime with a readable message instead of a named import.
+
 ### E006: Promised delivery times were too optimistic at peak hours
 - Date: 2026-12-05 · Task: T19 · Area: dispatch
 - Symptom: the first offline simulator runs showed ~52% of orders late against their promise in a *normal* evening, even with idle riders available.

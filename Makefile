@@ -6,7 +6,7 @@ export POSTGIS_IMAGE := $(shell ./infra/scripts/postgis-image.sh 2>/dev/null || 
 TEST_COMPOSE := docker compose -f docker-compose.test.yml
 SERVER := npm run --workspace @de/server
 
-.PHONY: help setup up down logs migrate seed dev dev-api dev-worker lint typecheck test test-unit test-int \
+.PHONY: help setup up down logs migrate seed dev dev-api dev-worker dev-web lint typecheck test test-unit test-int \
         test-up test-down test-db-reset check test-e2e test-ml sim compare loadtest eval ml-export ml-train-eta \
         ml-train-demand ml-eval seed-eval sim-history
 
@@ -33,8 +33,11 @@ migrate: ## Apply DB migrations to the dev DB
 seed: ## Seed the demo city into the dev DB (deterministic)
 	$(SERVER) seed
 
-dev: ## Run api + worker with watch mode (web added in Phase 3)
-	npx concurrently -n api,worker -c blue,magenta "$(MAKE) dev-api" "$(MAKE) dev-worker"
+dev: ## Run api + worker + web with watch mode
+	npx concurrently -n api,worker,web -c blue,magenta,green "$(MAKE) dev-api" "$(MAKE) dev-worker" "$(MAKE) dev-web"
+
+dev-web: ## Run only the web app (http://localhost:5173)
+	npm run dev -w @de/web
 
 dev-api: ## Run only the API
 	$(SERVER) dev:api
@@ -68,10 +71,11 @@ test: test-up ## Unit + integration tests
 check: lint typecheck test ## Everything that must be green before a commit
 
 # ---- Later phases (implemented in the task shown) ----
-test-e2e: ; @echo "not implemented yet (T29)"
+test-e2e: ## Browser smoke tests (needs make dev running; first time: npx playwright install chromium)
+	npm run e2e -w @de/web
 test-ml: ; @echo "not implemented yet (T30)"
-sim: ## live simulation against the running API (SCENARIO, RIDERS, MINUTES)
-	npm run live -w @de/simulator -- --scenario $(or $(SCENARIO),normal) --riders $(or $(RIDERS),200) --minutes $(or $(MINUTES),10)
+sim: ## live simulation against the running API (SCENARIO, RIDERS, MINUTES, PREP)
+	npm run live -w @de/simulator -- --scenario $(or $(SCENARIO),normal) --riders $(or $(RIDERS),200) --minutes $(or $(MINUTES),25) --prep $(or $(PREP),5-10)
 compare: ## offline NEAREST vs SMART reports into reports/ (SCENARIOS, SEEDS)
 	npm run compare -w @de/simulator -- --scenarios $(or $(SCENARIOS),normal,dinner-spike,rider-shortage) --seeds $(or $(SEEDS),5)
 sim-history: ; @echo "not implemented yet (T31)"

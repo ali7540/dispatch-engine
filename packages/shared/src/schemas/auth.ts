@@ -31,4 +31,6 @@ export const AuthResponse = z.object({ user: PublicUser, accessToken: z.string()
 export type AuthResponse = z.infer<typeof AuthResponse>;
 
 export const RefreshResponse = z.object({ accessToken: z.string() });
+export type RefreshResponse = z.infer<typeof RefreshResponse>;
 export const MeResponse = z.object({ user: PublicUser });
+export type MeResponse = z.infer<typeof MeResponse>;

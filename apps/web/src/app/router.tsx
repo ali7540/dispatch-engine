@@ -1,0 +1,47 @@
+// All routes. Each role area sits behind RequireRole and shares the Layout frame.
+// Feature tasks (T24–T29) replace the placeholders with real pages.
+import { createBrowserRouter, type RouteObject } from 'react-router';
+import type { Role } from '@de/shared';
+import { LoginPage } from '../features/auth/LoginPage.tsx';
+import { RegisterPage } from '../features/auth/RegisterPage.tsx';
+import { Placeholder } from '../features/Placeholder.tsx';
+import { HomeRedirect, RequireRole } from './guards.tsx';
+import { Layout } from './Layout.tsx';
+
+function area(role: Role, children: RouteObject[]): RouteObject {
+  return {
+    path: `/${role}`,
+    element: (
+      <RequireRole role={role}>
+        <Layout role={role} />
+      </RequireRole>
+    ),
+    children,
+  };
+}
+
+export const routes: RouteObject[] = [
+  { path: '/', element: <HomeRedirect /> },
+  { path: '/login', element: <LoginPage /> },
+  { path: '/register', element: <RegisterPage /> },
+  area('customer', [
+    { index: true, element: <Placeholder title="Restaurants" task="T24" /> },
+    { path: 'orders', element: <Placeholder title="My orders" task="T24" /> },
+  ]),
+  area('restaurant', [
+    { index: true, element: <Placeholder title="Order queue" task="T25" /> },
+    { path: 'menu', element: <Placeholder title="Menu" task="T25" /> },
+  ]),
+  area('rider', [
+    { index: true, element: <Placeholder title="Shift" task="T26" /> },
+    { path: 'earnings', element: <Placeholder title="Earnings" task="T26" /> },
+  ]),
+  area('ops', [
+    { index: true, element: <Placeholder title="Live map" task="T27" /> },
+    { path: 'orders', element: <Placeholder title="Orders" task="T28" /> },
+    { path: 'analytics', element: <Placeholder title="Analytics" task="T29" /> },
+  ]),
+  { path: '*', element: <HomeRedirect /> },
+];
+
+export const createRouter = () => createBrowserRouter(routes);

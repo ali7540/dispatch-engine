@@ -263,7 +263,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `realtime.test.ts` (handshake auth, subscribe ownership, offer via outbox→stream→socket, location privacy window, ops viewport filter, non-ops viewport 403). Integration run pending.
 
 ### T19: Simulator world model and offline engine
-- [~] Code complete (2026-12-05); awaiting `make check` on the Mac
+- [x] Done (verified 2026-12-05: `make check` green, 217 tests incl. sim-grid AC2)
 - **Depends on:** T13
 - **Read:** SIMULATOR §1, §3, §4 · ADR-0011 · DISPATCH_ENGINE §13
 - **Build:** `apps/simulator/src/world/*` (city, zones, restaurants, riders, demand, behaviour), scenario schema + 5 scenario files, discrete-event engine with virtual clock using `@server/domain` functions, in-memory grid geo index, metrics collector.
@@ -275,7 +275,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** `apps/simulator/test/simulation.test.ts` (AC1 same seed ⇒ identical metrics and event count; AC3 no INV-2/INV-7 violations for 3 seeds × 2 strategies with batching; paired demand) and `grid-and-stats.test.ts` (grid vs brute-force, 300 queries) pass in the build workspace. AC2 `apps/server/test/integration/sim-grid.test.ts` (GridIndex ≡ GEOSEARCH, 200 queries, 1,000 riders) — integration run pending. AC4: dinner-spike (2,000 riders, 3 simulated hours incl. the 1 h spike) slowest run 12.8 s, recorded in PROGRESS metrics. Simulator found bug E006 (promise ignored peak speed), fixed with regression test.
 
 ### T20: Compare report NEAREST vs SMART
-- [~] Code complete (2026-12-05); reports generated; awaiting `make check`
+- [x] Done (verified 2026-12-05: `make check` green, 217 tests)
 - **Depends on:** T19
 - **Read:** SIMULATOR §3, §5 · EVAL §4
 - **Build:** `make compare SCENARIO= SEEDS=` → runs both strategies on N seeds, bootstrap 95% CI, writes `reports/compare-<scenario>-<seeds>.md/json`; EVAL.md §4 table filled.
@@ -286,7 +286,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence:** AC1 `reports/compare-{normal,dinner-spike,rider-shortage}-5seeds.md`. AC2 EVAL.md §4 filled, including where SMART loses (food wait, +0.4–1.0 min delivery) and why. AC3 `grid-and-stats.test.ts > bootstrap CI contains the mean, is deterministic by seed, and narrows with more data` + zero-width case. Also tuned `DEFAULT_PICKUP_ETA_SEC` 420 → 600 s from a sweep (PROGRESS log).
 
 ### T21: Batching
-- [~] Code complete (2026-12-05); awaiting `make check`
+- [x] Done (verified 2026-12-05: `make check` green, 217 tests incl. batching INV-2)
 - **Depends on:** T17, T20
 - **Read:** DISPATCH_ENGINE §7 · dispatch-safety INV-2
 - **Build:** `domain/dispatch/batching.ts`; candidate filter allows batch-compatible BUSY riders; orchestration sets `batch_id`; rider task view shows combined trip; offline sim supports batching; compare re-run with batching on/off.
@@ -306,10 +306,10 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC2 `/dev/sim/reset` refuses when DB name doesn't end with `_dev` (test).
   - AC3 `make sim SCENARIO=normal RIDERS=2000 DURATION=10m` completes; invariant checker all pass (paste output).
   - AC4 DEMO-4 scripted: kill worker during live sim, restart; checker passes and no order stuck in DISPATCHING > 2 min (paste).
-- **Evidence:** AC1/AC2 `apps/server/test/integration/dev-sim.test.ts` (not registered when SIM_ENABLED=false; ops-only; reset refuses non-`_dev` DBs; tokens work; run start/finish stores invariants; checker flags an INV-7 violation) — integration run pending. NODE_ENV=production + SIM_ENABLED is already rejected by settings (settings.test.ts). AC3/AC4: 👤 terminal 1 `make dev-api`, terminal 2 `make dev-worker`, terminal 3 `make sim RIDERS=200 MINUTES=10` (2,000 riders also works but needs a strong laptop); for DEMO-4 press Ctrl-C in terminal 2 a few minutes in, wait ~30 s, start it again. Paste the checker output here.
+- **Evidence:** AC1/AC2 `apps/server/test/integration/dev-sim.test.ts` (not registered when SIM_ENABLED=false; ops-only; reset refuses non-`_dev` DBs; tokens work; run start/finish stores invariants; checker flags an INV-7 violation) — integration run pending. NODE_ENV=production + SIM_ENABLED is already rejected by settings (settings.test.ts). Run 1 (2026-12-05, 200 riders, 10 min, worker killed and restarted mid-run): all 6 invariants ✔, but 0 deliveries and 4,897 unexplained API errors → E008, driver fixed. Run 2 (25 min): invariants ✔, 0 deliveries — every rider's new shift was swept offline because of the previous shift's GPS → E009, a real server bug, fixed with regression test. Run 3 (2026-12-05, 200 riders, 25 min): **AC3 met** — 235 orders, 404 offers, 74,141 pings, **0 API errors**, 11 delivered (0 late, p50 17 min; most accepted orders were still on the road at the end because riders started scattered across the city — they now start near kitchens), all invariants ✔. AC4: added check LIVE-1 (no order left in DISPATCHING > 2 min without an offer or a new attempt); needs one run with the worker killed and restarted. AC3/AC4: 👤 terminal 1 `make dev-api`, terminal 2 `make dev-worker`, terminal 3 `make sim RIDERS=200 MINUTES=25` (2,000 riders also works but needs a strong laptop); for DEMO-4 press Ctrl-C in terminal 2 a few minutes in, wait ~30 s, start it again. Paste the checker output here.
 
 ### R2: Phase 2 review (T13–T22)
-- [ ] Done
+- [~] Written 2026-12-05 (`reports/REVIEW_T13-T22.md`): 1 High (E009, fixed), 3 Medium (2 fixed in the review: Redis↔Postgres reconciler, notifier DB-per-ping), 6 Low scheduled. Closes when T22's third live run is green and `make check` passes with the review fixes.
 - `/prepare-checkpoint R2` → `reports/REVIEW_T13-T22.md`. Most important review (concurrency + correctness).
 
 ---
@@ -317,7 +317,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 ## Phase 3: Web apps
 
 ### T23: Web shell
-- [ ] Done
+- [~] Code written 2026-12-05; awaiting `npm install`, `make check`, `make test-e2e` and a Lighthouse run
 - **Depends on:** T06, T18
 - **Read:** frontend.md · ARCHITECTURE §4.2 · API §1, §3, §10
 - **Build:** Vite 8 + React 19 + TS + Tailwind v4 + React Router + TanStack Query; `apiClient` (in-memory token, single refresh retry), socket client, auth pages, role guards + layouts, shared components (Badge, Table, Drawer, Countdown, MapBase with react-leaflet 5, Empty/Error/Loading states).
@@ -326,6 +326,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC2 Login as each demo role lands on the right area; wrong-role URL redirects (Playwright smoke).
   - AC3 Access token never written to localStorage/sessionStorage (test inspects storage).
   - AC4 `make lint typecheck` clean; Lighthouse accessibility ≥ 90 on login page (paste score).
+- **Evidence (so far):** AC1 `apps/web/test/api-client.test.ts` (token sent; 401 → one refresh → retry; refresh fails → session cleared + onSessionExpired, no loop; concurrent 401s share one refresh; envelope → ApiError; non-JSON error) and `countdown.test.tsx`. AC2 guard rules in `test/auth.test.tsx` (signed out → /login, wrong role → own area, `/` → home) + browser smoke `e2e/login-roles.spec.ts` (each demo role, wrong-role URL, reload restores session). AC3 `test/auth.test.tsx` + the e2e checks web storage stays empty. AC4 pending.
 
 ### T24: Customer app
 - [ ] Done
