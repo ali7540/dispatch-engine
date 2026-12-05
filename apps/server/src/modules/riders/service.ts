@@ -79,9 +79,12 @@ export function createRiderService(deps: AppDeps) {
       if (!t.ok) throw new AppError('INVALID_TRANSITION', 'Shift already started', { reason: t.error });
       const now = clock.now();
       const shiftId = uuidv7(now.getTime());
+      // Postgres is the truth for orders: a rider swept offline mid-delivery still carries it (E012).
+      const activeOrders = await repo.activeOrderCount(db, riderId);
+      const status = activeOrders > 0 ? ('BUSY' as const) : ('IDLE' as const);
       await withTx(db, async (tx) => {
         await repo.insertShift(tx, { id: shiftId, riderId, startedAt: now }); // unique index: one open shift (T12 AC6)
-        await repo.setLiveStatus(tx, riderId, 'IDLE');
+        await repo.setLiveStatus(tx, riderId, status);
         await insertEvent(tx, {
           aggregateType: 'rider',
           aggregateId: riderId,
@@ -92,8 +95,8 @@ export function createRiderService(deps: AppDeps) {
           at: now,
         });
       });
-      await live.setOnShift(redis, riderId, shiftId, rider.maxBatch, now.getTime());
-      return { shiftId, status: 'IDLE' as const };
+      await live.setOnShift(redis, riderId, shiftId, rider.maxBatch, now.getTime(), activeOrders);
+      return { shiftId, status };
     },
 
     async endShift(riderId: string, requestId: string | null) {

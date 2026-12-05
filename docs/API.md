@@ -112,7 +112,7 @@ Order = {
 ## 6. Rider
 | Method | Path | Body / Notes |
 |---|---|---|
-| POST | `/rider/shift/start` | → `{shiftId, status:"IDLE"}`. The rider only becomes a dispatch candidate once a fresh ping (GPS age ≤ 30 s) exists (INV-6) |
+| POST | `/rider/shift/start` | → `{shiftId, status:"IDLE"|"BUSY"}` (BUSY when the rider still carries an order from before, e.g. after being swept offline with food in the bag; ERRORS E012). The rider only becomes a dispatch candidate once a fresh ping (GPS age ≤ 30 s) exists (INV-6) |
 | POST | `/rider/shift/end` | Fails with INVALID_TRANSITION if active orders exist |
 | POST | `/rider/location` | `{lat, lng, accuracyM, speedMps?, headingDeg?, recordedAt}` → `204` or 422 LOCATION_REJECTED `{reason}` |
 | POST | `/rider/locations/batch` | `{pings:[...≤30]}` (offline buffer); each validated in order → `{accepted, rejected:[{index,reason}]}` |

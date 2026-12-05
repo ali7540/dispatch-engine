@@ -196,6 +196,30 @@ describe('staleness sweeper (T17)', () => {
     const alerts = await t.deps.db.query(`SELECT type FROM alerts WHERE order_id = $1`, [s.orderId]);
     expect(alerts.rows.map((a) => a.type)).toContain('RIDER_OFFLINE_WITH_FOOD');
   });
+
+  it('regression: E012 a rider swept offline with food in the bag restarts the shift BUSY with the right active_orders', async () => {
+    const s = await assigned();
+    await moveRider(t, s.rider.id, north(MG_ROAD, 30));
+    await step(s.rider, s.orderId, 'arrived-pickup');
+    await request(t.app)
+      .post(api(`/orders/${s.orderId}/ready`))
+      .set('authorization', `Bearer ${s.r.owner.token}`)
+      .send({});
+    await step(s.rider, s.orderId, 'picked-up');
+    t.clock.advance(121_000);
+    expect(await sweepStaleRiders(t.deps, engineFor(t.deps))).toContain(s.rider.id);
+    // Phone back on: the rider starts a new shift while still carrying the PICKED_UP order.
+    const start = await request(t.app)
+      .post(api('/rider/shift/start'))
+      .set('authorization', `Bearer ${s.rider.token}`)
+      .send({});
+    expect(start.status).toBe(201);
+    expect(start.body.status).toBe('BUSY');
+    expect(
+      await t.deps.redis.hmget(keys.rider(s.rider.id), 'status', 'active_orders'),
+      'Redis must count the order still in the bag (INV-2)',
+    ).toEqual(['BUSY', '1']);
+  });
 });
 
 describe('regressions from R1', () => {

@@ -18,6 +18,17 @@ Every bug found or fixed goes here (use `/fix-bug`). Newest at the top. An empty
 
 ## Entries
 
+### E012: A rider coming back after being swept offline with food in the bag restarted the shift as IDLE with 0 orders
+- Date: 2026-12-05 · Task: T22 (DEMO-4 live run) · Area: riders
+- Symptom: DEMO-4 live run: the worker's reconciler logged `state_drift: rebuilt rider live state from Postgres` for the same 77 riders on two consecutive passes in the first 2 minutes. All invariants still passed.
+- Exact error: none thrown; `WARN state_drift … riderIds: [77 ids]` at 22:12:52 and 22:13:52.
+- Reproduction: rider picks up an order, goes silent > 120 s (sweeper ends the shift but keeps the PICKED_UP order on them, by design), then starts a new shift. Live: an aborted sim run left 77 riders like this (12 AT_PICKUP + 65 PICKED_UP, checked in the dev DB), and the next run restarted their shifts.
+- Hypotheses: 1) `setOnShift` writes `active_orders: 0, status: IDLE` without looking at Postgres (confirmed: the 77 drifted riders are exactly the 77 holding AT_PICKUP/PICKED_UP orders from the aborted run; regression test). 2) The reconciler compares the wrong fields (refuted: drift stopped once the rebuild and the riders' own state agreed).
+- Root cause: shift start trusted a fresh Redis state instead of Postgres for active orders. Redis under-counted, so dispatch could offer such a rider up to `max_batch` more orders on top of the one in the bag (INV-2). The R2 reconciler repaired it within ~2 min, which is why nothing was violated.
+- Fix: `riders/service.ts startShift` counts active orders in Postgres; the shift starts BUSY with that count (`live-state.ts setOnShift` takes `activeOrders`), and `riders.live_status` matches. API.md documents the BUSY response.
+- Regression test: `delivery.test.ts > staleness sweeper (T17) > regression: E012 a rider swept offline with food in the bag restarts the shift BUSY with the right active_orders`.
+- Lesson: same family as E009: anything that (re)starts a session must rebuild derived Redis state from Postgres, not from defaults. The reconciler is a safety net, not the fix.
+
 ### E011: Flaky "concurrent accept and cancel" test depended on request timing
 - Date: 2026-12-05 · Task: T23 (verification run) · Area: tests
 - Symptom: `make check` passed once, then failed on the next run with both requests returning 200.

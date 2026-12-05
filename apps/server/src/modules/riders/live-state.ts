@@ -43,6 +43,9 @@ export async function setOnShift(
   shiftId: string,
   maxBatch: number,
   nowMs: number,
+  // Orders the rider still carries from before (Postgres count). A rider swept offline with food in
+  // the bag keeps that order, so the new shift must count it or INV-2 breaks (ERRORS.md E012).
+  activeOrders = 0,
 ): Promise<void> {
   await redis
     .multi()
@@ -50,9 +53,9 @@ export async function setOnShift(
     // last_ping_at made the sweeper end the new shift within seconds (ERRORS.md E009).
     .hdel(keys.rider(riderId), 'lat', 'lng', 'last_ping_at', 'accuracy_m', 'speed_mps')
     .hset(keys.rider(riderId), {
-      status: 'IDLE',
+      status: activeOrders > 0 ? 'BUSY' : 'IDLE',
       shift_id: shiftId,
-      active_orders: 0,
+      active_orders: activeOrders,
       pending_offer_id: '',
       max_batch: maxBatch,
       idle_since: nowMs,
