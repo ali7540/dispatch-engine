@@ -25,6 +25,18 @@ export const OPS_SNAPSHOT_MS = 1000;
 export const ALERT_RELAY_MS = 5000;
 export const OPS_SNAPSHOT_MAX = 5000;
 
+/** `previousRiderId` (ops reassign) or `riderId` (rider lost) from an order event's JSON payload. */
+function previousRiderOf(payload: string | undefined): string | null {
+  if (!payload) return null;
+  try {
+    const p = JSON.parse(payload) as { previousRiderId?: unknown; riderId?: unknown };
+    const id = p.previousRiderId ?? p.riderId;
+    return typeof id === 'string' ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createNotifier(io: Server, deps: AppDeps) {
   const { db, redis, metrics } = deps;
   const emit = (room: string, event: string, payload: unknown) => {
@@ -47,6 +59,11 @@ export function createNotifier(io: Server, deps: AppDeps) {
     }
     if (order.assignedRiderId)
       emit(rooms.rider(order.assignedRiderId), SOCKET_EVENTS.riderTaskUpdated, { orderId, status: order.status });
+    // Taken away from a rider (ops reassign / rider lost): tell that rider too, so the task leaves their screen
+    // at once (REVIEW_T23-T29 finding 1, ERRORS E015).
+    const previous = previousRiderOf(msg.fields['payload']);
+    if (previous && previous !== order.assignedRiderId)
+      emit(rooms.rider(previous), SOCKET_EVENTS.riderTaskUpdated, { orderId, status: order.status });
   }
 
   async function onOfferEvent(msg: StreamMessage): Promise<void> {

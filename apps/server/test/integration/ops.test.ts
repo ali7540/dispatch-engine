@@ -1,7 +1,10 @@
 // T27: ops orders list/detail (decision explainer data), reassign (audited), zones, rider detail, audit log.
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Server } from 'socket.io';
+import { eventsFor } from '../../src/events/outbox.ts';
 import { uuidv7 } from '../../src/lib/ids.ts';
+import { createNotifier } from '../../src/realtime/notifier.ts';
 import * as dispatchRepo from '../../src/modules/dispatch/repo.ts';
 import { keys } from '../../src/redis/keys.ts';
 import { createTestContext, type TestContext } from '../helpers/deps.ts';
@@ -171,5 +174,36 @@ describe('zones and riders', () => {
     expect(res.body).toMatchObject({ id: s.rider.id, status: 'BUSY', activeOrders: 1 });
     expect(res.body.recentOffers[0]).toMatchObject({ orderId: s.orderId, status: 'ACCEPTED' });
     expect((await get(ops, `/ops/riders/${uuidv7()}`)).status).toBe(404);
+  });
+});
+
+describe('regressions from R3', () => {
+  it('regression: E015 after an ops reassign the previous rider gets rider:task-updated', async () => {
+    const ops = await makeUser(t, 'ops');
+    const s = await assigned();
+    await post(ops, `/ops/orders/${s.orderId}/reassign`, { reason: 'Rider reported a flat tyre' });
+    const events = await eventsFor(t.deps.db, s.orderId);
+    const e = events.at(-1)!;
+    expect(e.type).toBe('order.dispatching');
+    const emitted: { room: string; event: string }[] = [];
+    const io = {
+      to: (room: string) => ({ emit: (event: string) => emitted.push({ room, event }) }),
+    } as unknown as Server;
+    await createNotifier(io, t.deps).onOrderEvent({
+      streamId: '1-0',
+      eventId: e.id,
+      fields: {
+        id: e.id,
+        aggregateType: 'order',
+        aggregateId: s.orderId,
+        type: e.type,
+        payload: JSON.stringify(e.payload),
+        at: e.createdAt.toISOString(),
+      },
+    });
+    expect(emitted, 'previous rider must hear that the task is gone').toContainEqual({
+      room: `rider:${s.rider.id}`,
+      event: 'rider:task-updated',
+    });
   });
 });

@@ -6,7 +6,7 @@
 **Phase 1 is done and verified** (2026-12-05): `make check` is green on the human's Mac (lint, typecheck, 6 shared + 116 server tests). R1 review is in `reports/REVIEW_T01-T12.md`.
 **Phase 2 Drop A (T13–T18) is verified** (`make check` green, 160 tests, commit 20f0d8b).
 **Phase 2 is complete** (2026-12-05: T19–T22 verified, R2 closed; DEMO-4 green). Drop B history: code-complete (2026-12-05): offline simulator + compare reports, batching in engine and simulator, live mode with `/dev/sim/*` routes and a SQL invariant checker. In the build workspace: all pure unit tests pass (server domain + 12 simulator tests) and all compare reports were generated. **Next:** 👤 `make check` (new integration tests: sim-grid, batching, dev-sim; changed timing expectations in orders/dispatch tests), then the live run for T22 AC3/AC4, then R2.
-**Phase 3 (T24–T29) is complete and verified** (2026-12-05): `make check` green (6 shared + 208 server + 12 simulator + 45 web tests) and `make test-e2e` 7/7 in 1.7 min (DEMO-1, DEMO-2, cancel, login by role) on its own test stack; 10k-rider map 60 fps. T23 waits only for the Lighthouse score (👤 approve installing `lighthouse`). **Next:** R3 review, then Phase 4 (T30 ML service).
+**Phase 3 (T24–T29) is complete and verified** (2026-12-05): `make check` green (6 shared + 208 server + 12 simulator + 45 web tests) and `make test-e2e` 7/7 in 1.7 min (DEMO-1, DEMO-2, cancel, login by role) on its own test stack; 10k-rider map 60 fps. T23 waits only for the Lighthouse score (👤 approve installing `lighthouse`). R3 written (`reports/REVIEW_T23-T29.md`, E015 fixed). **Next:** Phase 4 (T30 ML service).
 Working mode (since 2026-12-05): Claude Code runs on the human's Mac and runs `make check`, `make test-e2e` and live simulator runs itself (Node 26 via nvm; the non-interactive shell defaults to 24.4, see E007).
 
 ## Environment facts
@@ -44,6 +44,8 @@ Working mode (since 2026-12-05): Claude Code runs on the human's Mac and runs `m
 - F2: Store the idempotent response inside the same transaction as the order (K3).
 - F5: Triage the 3 high-severity `npm audit` findings (appeared with the socket.io packages); fix or justify in an ADR (T36).
 - F4: Socket payload Zod schemas in packages/shared/src/events.ts (validated by the web client in T23).
+- F6 (R3 #3): Customer must place the map pin (or use their location) before checkout instead of defaulting to the city centre; e2e then clicks the map.
+- F7 (R3 #4–5): `status=active` server filter for the ops map and the restaurant queue (both now read the newest 100 orders).
 - F3: Add an authorization-matrix test generated from the router table (T36), extending the 4-route sample in auth.test.ts.
 
 ## Dependencies added

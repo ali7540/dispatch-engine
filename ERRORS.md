@@ -18,6 +18,17 @@ Every bug found or fixed goes here (use `/fix-bug`). Newest at the top. An empty
 
 ## Entries
 
+### E015: Rider kept seeing a task after ops reassigned the order
+- Date: 2026-12-05 · Task: R3 review · Area: realtime
+- Symptom: found in review: after `POST /ops/orders/:id/reassign` the previous rider's app kept the task until its 10 s poll.
+- Exact error: none; `ops.test.ts > regression: E015 …` failed with "previous rider must hear that the task is gone".
+- Reproduction: assign an order, reassign it as ops, feed the resulting `order.dispatching` event to the notifier.
+- Hypotheses: 1) the notifier sends `rider:task-updated` only to `order.assignedRiderId`, which is NULL after a reassign (confirmed by the test). 2) the rider app ignores the event (refuted: it invalidates its tasks on any `rider:task-updated`).
+- Root cause: the "who must be told" rule used only the order's current rider, never the one it was taken from.
+- Fix: `realtime/notifier.ts` also notifies `payload.previousRiderId` (ops reassign) or `payload.riderId` (rider lost) when it differs from the current rider.
+- Regression test: `ops.test.ts > regressions from R3 > regression: E015 after an ops reassign the previous rider gets rider:task-updated`.
+- Lesson: when a state change removes someone from a resource, notify the removed party too, not only the new owner.
+
 ### E014: Rider offer countdown test failed now and then ("21s" instead of "20s")
 - Date: 2026-12-05 · Task: T28 verification run (test from T26) · Area: tests
 - Symptom: `rider.test.tsx > AC1` passed in several runs, then failed once in `make check`.

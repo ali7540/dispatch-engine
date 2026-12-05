@@ -397,7 +397,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 `e2e: cancel while PLACED` passes. E2E suite < 5 min (paste timing).
 
 ### R3: Phase 3 review (T23–T29)
-- [ ] Done
+- [x] Done 2026-12-05 (`reports/REVIEW_T23-T29.md`): no High; 3 Medium (1 fixed in the review: E015 previous rider not notified on reassign; 2 scheduled: alert relay duplicates with several API instances → T36, drop pin defaults to city centre → F6), 6 Low scheduled (F3, F7, T31/T35).
 - `/prepare-checkpoint R3` → `reports/REVIEW_T23-T29.md`.
 
 ---
