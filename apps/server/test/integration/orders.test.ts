@@ -189,12 +189,14 @@ describe('restaurant lifecycle (T10)', () => {
     });
   });
 
-  it('concurrent accept and cancel → exactly one wins, version increments once', async () => {
-    const { r, orderId } = await placed();
-    const ops = await makeUser(t, 'ops');
+  // Customer cancel is only allowed from PLACED, so accept and cancel exclude each other in
+  // every interleaving (overlapping → version check, sequential → state check). Ops may
+  // cancel an ACCEPTED order, so using ops here made the result depend on timing (E011).
+  it('regression: E011 concurrent accept and cancel → exactly one wins, version increments once', async () => {
+    const { r, c, orderId } = await placed();
     const [a, b] = await Promise.all([
       act(r.owner, 'post', `/orders/${orderId}/accept`, { prepSec: 900 }),
-      act(ops, 'post', `/orders/${orderId}/cancel`, { reason: 'test' }),
+      act(c, 'post', `/orders/${orderId}/cancel`, { reason: 'test' }),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     const { rows } = await t.deps.db.query(`SELECT version FROM orders WHERE id = $1`, [orderId]);

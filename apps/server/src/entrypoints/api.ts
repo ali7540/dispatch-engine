@@ -8,6 +8,10 @@ import { createNotifier } from '../realtime/notifier.ts';
 
 const deps = createRealDeps();
 const server = createServer(buildApp(deps));
+// Keep idle keep-alive connections longer than clients and load balancers do (Node's default is 5 s),
+// otherwise a client may reuse a socket at the moment the server closes it ("fetch failed", ERRORS.md E009).
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
 const io = createSocketServer(server, deps);
 const stopNotifier = createNotifier(io, deps).start();
 server.listen(deps.settings.port, () => {

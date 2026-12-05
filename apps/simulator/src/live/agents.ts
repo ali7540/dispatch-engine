@@ -4,8 +4,9 @@
 import { randomUUID } from 'node:crypto';
 import { DETOUR_FACTOR, haversineM, type LatLng } from '../../../server/src/domain/geo.ts';
 import type { SeededRng } from '../../../server/src/lib/clock.ts';
-import { trueAcceptProbability } from '../world/model.ts';
-import type { Api } from './http.ts';
+import { BLR_BBOX } from '../../../server/src/db/seed/world.ts';
+import { pointNear, trueAcceptProbability } from '../world/model.ts';
+import type { Api, Json } from './http.ts';
 
 export interface LiveStats {
   ordersPlaced: number;
@@ -16,6 +17,8 @@ export interface LiveStats {
   delivered: number;
   apiErrors: number;
   pings: number;
+  /** apiErrors broken down by `<what> <status> <error code/reason>`, so a bad run says why it was bad. */
+  errors: Record<string, number>;
 }
 export const newStats = (): LiveStats => ({
   ordersPlaced: 0,
@@ -26,7 +29,18 @@ export const newStats = (): LiveStats => ({
   delivered: 0,
   apiErrors: 0,
   pings: 0,
+  errors: {},
 });
+
+/** Count one failed call under a readable key. */
+export function recordError(stats: LiveStats, what: string, res?: { status: number; body: Json }, err?: unknown): void {
+  stats.apiErrors++;
+  const detail = res
+    ? `${res.status} ${res.body?.error?.details?.reason ?? res.body?.error?.code ?? ''}`.trim()
+    : `exception ${(err as Error)?.message ?? String(err)}`.slice(0, 80);
+  const key = `${what} ${detail}`;
+  stats.errors[key] = (stats.errors[key] ?? 0) + 1;
+}
 
 const PING_EVERY_MS = 4_000;
 const POLL_EVERY_MS = 2_000;
@@ -44,6 +58,8 @@ export class RiderAgent {
   private leg: Leg | null = null;
   private nextPingAt: number;
   private nextPollAt: number;
+  private lastPingAt = 0; // recordedAt of our last ping (server rejects equal or older timestamps)
+  private nextPickupTryAt = 0;
   private busy = false; // an API call is in flight
   private task: { orderId: string; step: 'TO_PICKUP' | 'AT_PICKUP' | 'TO_DROP'; pickup: LatLng; drop: LatLng } | null =
     null;
@@ -96,14 +112,17 @@ export class RiderAgent {
       if (now >= this.nextPingAt) await this.ping(now);
       if (this.task) await this.work(now);
       else if (now >= this.nextPollAt) await this.pollOffer(now);
-    } catch {
-      this.stats.apiErrors++;
+    } catch (err) {
+      recordError(this.stats, 'rider', undefined, err);
     } finally {
       this.busy = false;
     }
   }
 
   private async ping(now: number): Promise<void> {
+    // At most one ping per second with strictly increasing timestamps (rate limit 3/3 s; OUT_OF_ORDER otherwise).
+    if (now - this.lastPingAt < 1000) return;
+    this.lastPingAt = now;
     this.nextPingAt = now + PING_EVERY_MS;
     const p = this.position(now);
     const res = await this.api.post('/rider/location', {
@@ -113,7 +132,11 @@ export class RiderAgent {
       recordedAt: new Date(now).toISOString(),
     });
     if (res.status === 204) this.stats.pings++;
-    else this.stats.apiErrors++;
+    else {
+      recordError(this.stats, 'ping', res);
+      // Like the real app: if the server ended our shift (e.g. after a long silence), start a new one.
+      if (res.status === 409 && res.body?.error?.code === 'RIDER_UNAVAILABLE' && !this.task) await this.startShift();
+    }
     if (this.leg && now >= this.leg.arriveAt) {
       this.pos = this.leg.to;
       this.leg = null;
@@ -160,8 +183,13 @@ export class RiderAgent {
     if (t.step === 'TO_PICKUP') {
       const res = await this.api.post(`/orders/${t.orderId}/arrived-pickup`);
       if (res.status === 200) t.step = 'AT_PICKUP';
-      else await this.loadTask(now); // cancelled/reassigned: resync with the server
+      else {
+        recordError(this.stats, 'arrived-pickup', res);
+        await this.loadTask(now);
+      } // cancelled/reassigned: resync with the server
     } else if (t.step === 'AT_PICKUP') {
+      if (now < this.nextPickupTryAt) return; // food not ready yet: ask again every 10 s, not every second
+      this.nextPickupTryAt = now + 10_000;
       const res = await this.api.post(`/orders/${t.orderId}/picked-up`);
       if (res.status === 200) {
         t.step = 'TO_DROP';
@@ -170,6 +198,7 @@ export class RiderAgent {
     } else {
       const res = await this.api.post(`/orders/${t.orderId}/delivered`);
       if (res.status === 200) this.stats.delivered++;
+      else recordError(this.stats, 'delivered', res);
       await this.loadTask(now); // next batched order, if any
     }
   }
@@ -186,6 +215,8 @@ export class RestaurantAgent {
     private readonly rng: SeededRng,
     private readonly stats: LiveStats,
     now: number,
+    /** Planned prep range in minutes (server accepts 5..60). */
+    private readonly prepMin: [number, number] = [8, 24],
   ) {
     this.nextPollAt = now + rng.next() * 5_000;
   }
@@ -202,20 +233,23 @@ export class RestaurantAgent {
       }
       for (const [id, p] of this.pending) {
         if (p.acceptAt !== undefined && now >= p.acceptAt) {
-          const prepSec = 60 * (8 + Math.floor(this.rng.next() * 17));
+          const [lo, hi] = this.prepMin;
+          const prepSec = 60 * (lo + Math.floor(this.rng.next() * (hi - lo + 1)));
           const res = await this.api.post(`/orders/${id}/accept`, { prepSec });
           if (res.status !== 200) {
+            recordError(this.stats, 'restaurant-accept', res);
             this.pending.delete(id);
             continue;
           }
           this.pending.set(id, { readyAt: now + prepSec * 1000 * Math.exp(0.15 * gauss(this.rng)) });
         } else if (p.readyAt !== undefined && now >= p.readyAt) {
-          await this.api.post(`/orders/${id}/ready`);
+          const res = await this.api.post(`/orders/${id}/ready`);
+          if (res.status !== 200) recordError(this.stats, 'ready', res);
           this.pending.delete(id);
         }
       }
-    } catch {
-      this.stats.apiErrors++;
+    } catch (err) {
+      recordError(this.stats, 'restaurant', undefined, err);
     } finally {
       this.busy = false;
     }
@@ -234,12 +268,7 @@ export interface MenuInfo {
 
 /** Places one order for a random customer at a random restaurant, delivering within ~6 km. */
 export async function placeOrder(customer: Api, menu: MenuInfo, rng: SeededRng, stats: LiveStats): Promise<void> {
-  const r = 4000 * Math.sqrt(rng.next());
-  const a = 2 * Math.PI * rng.next();
-  const drop = {
-    lat: menu.location.lat + (r * Math.cos(a)) / 111_320,
-    lng: menu.location.lng + (r * Math.sin(a)) / (111_320 * Math.cos((menu.location.lat * Math.PI) / 180)),
-  };
+  const drop = pointNear(rng, menu.location, 4000, BLR_BBOX); // clamped to the service area
   const res = await customer.post(
     '/orders',
     {
@@ -256,5 +285,8 @@ export async function placeOrder(customer: Api, menu: MenuInfo, rng: SeededRng, 
     { 'idempotency-key': randomUUID() },
   );
   if (res.status === 201) stats.ordersPlaced++;
-  else stats.orderErrors++;
+  else {
+    stats.orderErrors++;
+    recordError(stats, 'place-order', res);
+  }
 }

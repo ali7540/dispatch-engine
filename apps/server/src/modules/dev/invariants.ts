@@ -72,6 +72,19 @@ const CHECKS: Check[] = [
            LIMIT 20`,
   },
   {
+    id: 'LIVE-1',
+    description:
+      'No order was left in DISPATCHING for > 2 min with no open offer and no new attempt (dispatch loop alive)',
+    // Retries (decline, expiry, no candidates every 15 s) each write a decision row, so a recent decision means
+    // the loop is alive. Checked as of the end of the run ($2), e.g. after the worker was killed and restarted.
+    sql: `SELECT o.id::text AS id FROM orders o
+           WHERE o.status = 'DISPATCHING' AND o.placed_at BETWEEN $1 AND $2
+             AND NOT EXISTS (SELECT 1 FROM offers f WHERE f.order_id = o.id AND f.status = 'PENDING')
+             AND COALESCE((SELECT max(d.decided_at) FROM dispatch_decisions d WHERE d.order_id = o.id), o.dispatching_at)
+                 < $2::timestamptz - interval '2 minutes'
+           LIMIT 20`,
+  },
+  {
     id: 'INV-9',
     description: 'Every offer points at a recorded dispatch decision',
     sql: `SELECT id::text AS id FROM offers WHERE sent_at BETWEEN $1 AND $2 AND decision_id IS NULL LIMIT 20`,

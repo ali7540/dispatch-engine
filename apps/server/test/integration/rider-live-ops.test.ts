@@ -8,10 +8,11 @@ import {
   reserveRider,
 } from '../../src/modules/riders/live-ops.ts';
 import { setOnShift } from '../../src/modules/riders/live-state.ts';
+import { createReconciler } from '../../src/jobs/reconciler.ts';
 import { uuidv7 } from '../../src/lib/ids.ts';
 import { keys } from '../../src/redis/keys.ts';
 import { createTestContext, type TestContext } from '../helpers/deps.ts';
-import { makeUser } from '../helpers/factories.ts';
+import { makeRestaurant, makeUser } from '../helpers/factories.ts';
 
 let t: TestContext;
 beforeAll(async () => {
@@ -86,5 +87,46 @@ describe('rebuildRiderState', () => {
     expect(await rebuildRiderState(t.deps.db, t.deps.redis, now())).toBe(1);
     const h = await t.deps.redis.hgetall(keys.rider(r.id));
     expect(h).toMatchObject({ status: 'IDLE', shift_id: shiftId, active_orders: '0' });
+  });
+});
+
+describe('reconciler (R2 finding 2)', () => {
+  it('reconciler repairs active_orders after a simulated crash, but only after two checks', async () => {
+    const riderId = await idleRider();
+    await t.deps.db.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, $3)`, [
+      uuidv7(),
+      riderId,
+      t.clock.now(),
+    ]);
+    // Postgres says the rider carries an order; Redis never heard (crash between commit and confirmRider).
+    const customer = await makeUser(t, 'customer');
+    const r = await makeRestaurant(t);
+    await t.ownerPool.query(
+      `INSERT INTO orders (id, customer_id, restaurant_id, status, items_total_paise, delivery_fee_paise, rider_payout_paise,
+         pickup_location, pickup_zone_id, drop_location, drop_zone_id, drop_address_text, placed_at, updated_at, assigned_rider_id)
+       SELECT gen_random_uuid(), $1, $2, 'ASSIGNED', 1, 1, 1, location, zone_id, location, zone_id, 'x', now(), now(), $3
+         FROM restaurants WHERE id = $2`,
+      [customer.id, r.id, riderId],
+    );
+    const reconcile = createReconciler(t.deps);
+    expect(await reconcile()).toEqual([]); // first sighting: could be an in-flight dispatch, wait
+    expect(await t.deps.redis.hget(keys.rider(riderId), 'active_orders')).toBe('0');
+    expect(await reconcile()).toEqual([riderId]); // still wrong a check later: rebuild
+    expect(await t.deps.redis.hmget(keys.rider(riderId), 'status', 'active_orders')).toEqual(['BUSY', '1']);
+    expect(await reconcile()).toEqual([]); // consistent now
+  });
+
+  it('a one-off mismatch that resolves itself is never rebuilt', async () => {
+    const riderId = await idleRider();
+    await t.deps.db.query(`INSERT INTO rider_shifts (id, rider_id, started_at) VALUES ($1, $2, $3)`, [
+      uuidv7(),
+      riderId,
+      t.clock.now(),
+    ]);
+    const reconcile = createReconciler(t.deps);
+    await t.deps.redis.hset(keys.rider(riderId), { pending_offer_id: 'in-flight', status: 'RESERVED' });
+    expect(await reconcile()).toEqual([]);
+    await t.deps.redis.hset(keys.rider(riderId), { pending_offer_id: '', status: 'IDLE' });
+    expect(await reconcile()).toEqual([]);
   });
 });

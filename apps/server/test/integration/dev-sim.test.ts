@@ -110,6 +110,21 @@ describe('/dev/sim routes', () => {
 });
 
 describe('invariant checker', () => {
+  it('LIVE-1 flags an order stuck in DISPATCHING with no offer and no attempt for > 2 min', async () => {
+    const r = await makeRestaurant(on);
+    const { orderId } = await acceptedOrder(on, r);
+    const from = new Date(on.clock.now().getTime() - 3_600_000);
+    const at = (msAgo: number) => new Date(on.clock.now().getTime() - msAgo);
+    await on.ownerPool.query(`UPDATE orders SET status = 'DISPATCHING', dispatching_at = $2 WHERE id = $1`, [
+      orderId,
+      at(60_000),
+    ]);
+    const live1 = async () => (await checkInvariants(on.deps.db, from, on.clock.now())).find((c) => c.id === 'LIVE-1')!;
+    expect((await live1()).violations).toBe(0); // 1 min: still within the grace period
+    await on.ownerPool.query(`UPDATE orders SET dispatching_at = $2 WHERE id = $1`, [orderId, at(180_000)]);
+    expect((await live1()).examples).toEqual([orderId]); // 3 min with nothing happening: stuck
+  });
+
   it('passes on clean data and flags a pickup before the food was ready (INV-7)', async () => {
     const r = await makeRestaurant(on);
     const { orderId } = await acceptedOrder(on, r);

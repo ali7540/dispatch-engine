@@ -25,15 +25,23 @@ export class Api {
     headers: Record<string, string> = {},
   ): Promise<ApiResponse<T>> {
     for (let attempt = 0; ; attempt++) {
-      const res = await fetch(`${this.baseUrl}/api/v1${path}`, {
-        method,
-        headers: {
-          ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-          ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
-          ...headers,
-        },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      });
+      let res: Response;
+      try {
+        res = await fetch(`${this.baseUrl}/api/v1${path}`, {
+          method,
+          headers: {
+            ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+            ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+            ...headers,
+          },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
+      } catch (err) {
+        // A reused keep-alive socket closed by the server, or a restart: retry once, then surface the cause.
+        if (attempt < 1) continue;
+        const cause = (err as { cause?: { code?: string } }).cause?.code;
+        throw new Error(cause ? `fetch failed (${cause})` : String((err as Error).message), { cause: err });
+      }
       if (res.status === 429 && attempt === 0) {
         await sleep(1000 * Number(res.headers.get('retry-after') ?? 1));
         continue;

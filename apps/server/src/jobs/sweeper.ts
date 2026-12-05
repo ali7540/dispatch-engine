@@ -25,7 +25,8 @@ export async function sweepStaleRiders(deps: AppDeps, engine: DispatchEngine): P
 
   const lost: string[] = [];
   for (const [i, r] of riders.entries()) {
-    const last = Number(pings[i]?.[1] ?? 0) || r.started_at?.getTime() || 0;
+    // Silence is measured from the later of the last ping and the shift start (a fresh shift gets the full grace period).
+    const last = Math.max(Number(pings[i]?.[1] ?? 0) || 0, r.started_at?.getTime() ?? 0);
     if (now.getTime() - last <= RIDER_OFFLINE_SEC * 1000) continue;
     lost.push(r.id);
 

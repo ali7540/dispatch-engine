@@ -46,6 +46,9 @@ export async function setOnShift(
 ): Promise<void> {
   await redis
     .multi()
+    // A new shift starts with no position: the previous shift's GPS is stale (INV-6) and its old
+    // last_ping_at made the sweeper end the new shift within seconds (ERRORS.md E009).
+    .hdel(keys.rider(riderId), 'lat', 'lng', 'last_ping_at', 'accuracy_m', 'speed_mps')
     .hset(keys.rider(riderId), {
       status: 'IDLE',
       shift_id: shiftId,

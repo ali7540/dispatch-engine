@@ -1,6 +1,16 @@
 // Password hashing with Argon2id using Node's built-in crypto.argon2 (Node ≥ 24.7, no native addon).
 // Stored in the standard PHC string format: $argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>
-import { argon2, randomBytes, timingSafeEqual } from 'node:crypto';
+// Namespace import on purpose: a named `import { argon2 }` fails at module-link time on older Node with a
+// confusing SyntaxError before any of our code can run (ERRORS.md E007). Checked below with a clear message.
+import * as crypto from 'node:crypto';
+
+const { randomBytes, timingSafeEqual } = crypto;
+if (typeof crypto.argon2 !== 'function') {
+  throw new Error(
+    `Node ${process.versions.node} has no crypto.argon2: this project needs Node >= 24.7 (see .nvmrc). Run \`nvm install && nvm use\`.`,
+  );
+}
+const argon2 = crypto.argon2;
 
 // OWASP-recommended baseline for Argon2id (64 MiB, 3 passes, 4 lanes).
 const PARAMS = { memory: 65_536, passes: 3, parallelism: 4, tagLength: 32 } as const;

@@ -143,6 +143,28 @@ describe('task flow (T17)', () => {
 });
 
 describe('staleness sweeper (T17)', () => {
+  it("regression: E009 a new shift is not swept because of the previous shift's old GPS", async () => {
+    const rider = await makeUser(t, 'rider');
+    // Left over from a shift that ended 25 minutes ago.
+    const old = t.clock.now().getTime() - 25 * 60_000;
+    await t.deps.redis.hset(keys.rider(rider.id), { status: 'OFFLINE', lat: 12.97, lng: 77.6, last_ping_at: old });
+    const start = await request(t.app)
+      .post(api('/rider/shift/start'))
+      .set('authorization', `Bearer ${rider.token}`)
+      .send({});
+    expect(start.status).toBe(201);
+    t.clock.advance(5_000);
+    expect(await sweepStaleRiders(t.deps, engineFor(t.deps))).not.toContain(rider.id);
+    expect(await t.deps.redis.hmget(keys.rider(rider.id), 'status', 'lat', 'last_ping_at')).toEqual([
+      'IDLE',
+      null,
+      null,
+    ]);
+    // Still swept if the new shift itself stays silent for > 120 s.
+    t.clock.advance(120_000);
+    expect(await sweepStaleRiders(t.deps, engineFor(t.deps))).toContain(rider.id);
+  });
+
   it('rider silent 121 s with an ASSIGNED order → order re-dispatched without them + alert (DEMO-5)', async () => {
     const s = await assigned();
     const backup = await makeOnlineRider(t, north(MG_ROAD, 1200));

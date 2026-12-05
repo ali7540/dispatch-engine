@@ -10,6 +10,7 @@ import { relayOnce } from '../../src/events/relay.ts';
 import { createSocketServer } from '../../src/realtime/gateway.ts';
 import { createNotifier } from '../../src/realtime/notifier.ts';
 import * as dispatchRepo from '../../src/modules/dispatch/repo.ts';
+import { keys } from '../../src/redis/keys.ts';
 import { createTestContext, type TestContext } from '../helpers/deps.ts';
 import {
   MG_ROAD,
@@ -134,6 +135,8 @@ describe('socket gateway (T18)', () => {
       orderId,
       rider.id,
     ]);
+    // As after a real accept: the rider is BUSY in Redis (the notifier only streams BUSY riders).
+    await t.deps.redis.hset(keys.rider(rider.id), { status: 'BUSY', active_orders: 1 });
     const got = next<{ orderId: string; etaToNextStopSec: number }>(c, 'order:rider-location');
     await notifier.onLocation(msg(12.981));
     expect((await got).orderId).toBe(orderId);

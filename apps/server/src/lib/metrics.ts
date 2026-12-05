@@ -11,6 +11,7 @@ export interface Metrics {
   dispatchDecision: Histogram<'strategy' | 'outcome'>;
   dispatchCandidates: Histogram;
   offers: Counter<'outcome'>;
+  riderStateRepairs: Counter;
   socketEmits: Counter<'event'>;
 }
 
@@ -60,6 +61,11 @@ export function createMetrics(collectDefaults = true): Metrics {
       name: 'dispatch_offers_total',
       help: 'Offers by outcome (sent, accepted, declined, expired, cancelled)',
       labelNames: ['outcome'],
+      registers: [registry],
+    }),
+    riderStateRepairs: new Counter({
+      name: 'rider_state_repairs_total',
+      help: 'Riders whose Redis live state disagreed with Postgres twice in a row and was rebuilt (R2 finding 2)',
       registers: [registry],
     }),
     socketEmits: new Counter({

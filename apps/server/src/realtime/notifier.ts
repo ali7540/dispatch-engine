@@ -67,6 +67,8 @@ export function createNotifier(io: Server, deps: AppDeps) {
   async function onLocation(msg: StreamMessage): Promise<void> {
     const riderId = msg.fields['riderId'];
     if (!riderId) return;
+    // Only riders carrying orders have anyone to stream to; skip the DB for the rest (R2 finding 3).
+    if ((await redis.hget(keys.rider(riderId), 'status')) !== 'BUSY') return;
     const active = await many<{
       id: string;
       status: string;
@@ -101,6 +103,9 @@ export function createNotifier(io: Server, deps: AppDeps) {
 
   /** Ops map: every second, each ops socket gets the riders inside its viewport. */
   async function opsSnapshotTick(): Promise<void> {
+    // Forget throttle entries for orders that stopped moving long ago (delivered/cancelled), so the map stays small.
+    const cutoff = deps.clock.now().getTime() - 10 * 60_000;
+    for (const [orderId, at] of lastSent) if (at < cutoff) lastSent.delete(orderId);
     const sockets = await io.in(rooms.ops()).fetchSockets();
     for (const s of sockets) {
       const vp = (s.data as SocketData).viewport;
