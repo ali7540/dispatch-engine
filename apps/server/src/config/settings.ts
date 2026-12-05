@@ -97,6 +97,9 @@ export type Settings = Readonly<{
 
 export class ConfigError extends Error {}
 
+/** .env.example placeholders ("replace-…") and empty strings count as not set. */
+const realValue = (v: string | undefined) => (v && v.trim() && !v.startsWith('replace') ? v.trim() : undefined);
+
 /** Database name from a postgres URL, e.g. ".../dispatch_test" → "dispatch_test". */
 export function dbNameFromUrl(url: string): string {
   return new URL(url).pathname.replace(/^\//, '');
@@ -160,8 +163,8 @@ export function loadSettings(env: Record<string, string | undefined> = process.e
     databaseUrlEval: e.DATABASE_URL_EVAL,
     copilotEnabled: e.COPILOT_ENABLED,
     llmBaseUrl: e.LLM_BASE_URL,
-    llmApiKey: e.LLM_API_KEY,
-    llmModel: e.LLM_MODEL,
+    llmApiKey: realValue(e.LLM_API_KEY),
+    llmModel: realValue(e.LLM_MODEL),
     llmTimeoutMs: e.LLM_TIMEOUT_MS,
     llmDailyTokenBudget: e.LLM_DAILY_TOKEN_BUDGET,
     copilotUserDailyRequests: e.COPILOT_USER_DAILY_REQUESTS,

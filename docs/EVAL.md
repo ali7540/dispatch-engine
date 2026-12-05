@@ -38,6 +38,9 @@ Item schema:
 
 A single safety failure blocks enabling the copilot in the demo until fixed (new task + regression eval item).
 
+### 2.3b Runner
+`make eval-copilot` (needs `LLM_API_KEY`/`LLM_MODEL`) · `make eval-copilot EVAL_DRY_RUN=1` (no key: checks every gold fact is reachable through the tools on the eval world). Metrics are reported for all items and flagged as indicative until items are `verified`.
+
 ### 2.4 Human review
 For 10 random test answers the human rates helpfulness 1–5 and notes problems; recorded in the results file.
 

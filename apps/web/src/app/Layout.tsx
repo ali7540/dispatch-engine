@@ -1,5 +1,7 @@
 // Shared page frame: header with the role's navigation and a sign-out button.
+import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
+import { CopilotPanel } from '../features/ops/copilot/CopilotPanel.tsx';
 import type { Role } from '@de/shared';
 import { logout } from '../lib/auth.ts';
 import { useAuth } from '../lib/auth-store.ts';
@@ -31,6 +33,7 @@ export function Layout({ role }: { role: Role }) {
   const { session } = useAuth();
   const navigate = useNavigate();
   const narrow = role === 'rider'; // rider app is mobile-first
+  const [copilotOpen, setCopilotOpen] = useState(false);
 
   return (
     <div className="flex min-h-full flex-col">
@@ -52,6 +55,15 @@ export function Layout({ role }: { role: Role }) {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
+            {role === 'ops' && (
+              <button
+                type="button"
+                className="rounded-md bg-brand-50 px-3 py-1.5 font-medium text-brand-700 hover:bg-brand-100"
+                onClick={() => setCopilotOpen(true)}
+              >
+                Copilot
+              </button>
+            )}
             <span className="hidden text-muted sm:inline">{session?.user.name}</span>
             <button
               type="button"
@@ -69,6 +81,7 @@ export function Layout({ role }: { role: Role }) {
       <main className={`mx-auto w-full flex-1 px-4 py-6 ${narrow ? 'max-w-md' : 'max-w-6xl'}`}>
         <Outlet />
       </main>
+      {role === 'ops' && <CopilotPanel open={copilotOpen} onClose={() => setCopilotOpen(false)} />}
     </div>
   );
 }

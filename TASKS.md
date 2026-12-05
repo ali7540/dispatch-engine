@@ -455,7 +455,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC6 Tool outputs contain no email/phone/drop coordinates (test scans all tool outputs on the eval world).
 
 ### T34: 👤 Copilot UI and eval run
-- [ ] Done
+- [~] Everything that doesn't need the human is done (2026-12-06); AC1 (👤 verify items) and AC2 (real run with a key) are pending
+- **Evidence (so far):** AC3 `apps/web/test/copilot.test.tsx > SafeMarkdown (AC3) > renders markdown, and HTML in the content only as text` (no `<script>`/`<img>` elements, React-built output, no `dangerouslySetInnerHTML`). AC4 `suggested actions (AC4) > a suggested action opens a confirmation first; only confirming calls the normal endpoint with a reason`. UI: "Copilot" side panel in the ops header (sources per answer, suggested-action buttons, friendly message when unavailable) and "Explain assignment" on the order page. Runner: `make eval-copilot` (scoring per EVAL §2.3, `test/unit/copilot-eval.test.ts`), writes `evals/copilot/results/<date>-<model>.md`; `make eval-copilot EVAL_DRY_RUN=1` → all 32 items' gold facts reachable through the tools on the eval world (0 problems). Placeholder keys are treated as unset. **👤 To finish:** put a real `LLM_API_KEY` + `LLM_MODEL` in `.env`, set `COPILOT_ENABLED=true`, review/flip `verified` in `evals/copilot/*.jsonl`, then `make seed-eval && make eval-copilot`.
 - **Depends on:** T33, T27
 - **Read:** LLM_COPILOT §5 · EVAL §2
 - **Build:** chat side panel (sources, suggested-action buttons that open confirm dialogs calling normal endpoints), "Explain assignment" button; `make eval-copilot` runner + scorer + results markdown. 👤 Human: create AI Studio key, set `LLM_API_KEY`/`LLM_MODEL`, verify gold answers and hostile items (flip `verified`).

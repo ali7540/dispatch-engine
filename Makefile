@@ -11,7 +11,7 @@ ML := cd services/ml && .venv/bin
 
 .PHONY: help setup up down logs migrate seed dev dev-api dev-worker dev-web dev-ml lint typecheck test test-unit test-int \
         test-up test-down test-db-reset check test-e2e test-ml sim compare loadtest eval ml-export ml-train-eta \
-        ml-train-demand ml-eval seed-eval sim-history
+        ml-train-demand ml-eval seed-eval sim-history eval-copilot
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -92,7 +92,9 @@ compare: ## offline NEAREST vs SMART reports into reports/ (SCENARIOS, SEEDS)
 sim-history: ## ML training data from the offline simulator: N full days, same fleet (DAYS=14)
 	npm run history -w @de/simulator -- --days $(or $(DAYS),14)
 loadtest: ; @echo "not implemented yet (T35)"
-eval: ; @echo "not implemented yet (T34)"
+eval: eval-copilot ml-eval ## All evals (copilot needs LLM_API_KEY; ML needs trained models)
+eval-copilot: ## Copilot eval on the eval world (👤 key in .env); EVAL_DRY_RUN=1 checks gold facts without a key
+	$(SERVER) eval-copilot -- $(if $(EVAL_DRY_RUN),--dry-run,)
 seed-eval: ## Build the copilot eval world in dispatch_eval (evals/copilot/eval-world.md)
 	$(SERVER) seed-eval
 ml-train-eta: ## Train the pickup-ETA model on services/ml/data (make sim-history first)

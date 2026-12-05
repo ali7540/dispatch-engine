@@ -50,3 +50,15 @@ describe('settings', () => {
     expect(String(r.databaseUrl)).toBe('postgres://u:***@localhost:5433/dispatch_test');
   });
 });
+
+describe('LLM settings (T34)', () => {
+  it('placeholder or empty LLM key/model count as not set', async () => {
+    const { loadSettings } = await import('../../src/config/settings.ts');
+    const base = { ...process.env };
+    expect(
+      loadSettings({ ...base, LLM_API_KEY: 'replace-with-your-ai-studio-key', LLM_MODEL: '' }).llmApiKey,
+    ).toBeUndefined();
+    expect(loadSettings({ ...base, LLM_API_KEY: 'k-123', LLM_MODEL: 'replace-with-model' }).llmModel).toBeUndefined();
+    expect(loadSettings({ ...base, LLM_API_KEY: 'k-123', LLM_MODEL: 'gemini-x' }).llmApiKey).toBe('k-123');
+  });
+});

@@ -8,6 +8,7 @@ import { api, ApiError } from '../../lib/api-client.ts';
 import { formatPaise, formatTime, humanize } from '../../lib/format.ts';
 import { qk } from '../../lib/query-keys.ts';
 import { useSocketEvent } from '../../lib/realtime.ts';
+import { ExplainAssignment } from './copilot/ExplainAssignment.tsx';
 import { DecisionTable } from './DecisionTable.tsx';
 import { ReasonDialog } from './ReasonDialog.tsx';
 
@@ -82,6 +83,7 @@ export function OrderDetailPage() {
         <h2 id="decisions-heading" className="text-lg font-semibold">
           Dispatch decisions
         </h2>
+        {o.decisions.length > 0 && <ExplainAssignment orderId={o.id} />}
         {o.decisions.length === 0 ? (
           <p className="text-sm text-muted">No dispatch attempts yet.</p>
         ) : (
