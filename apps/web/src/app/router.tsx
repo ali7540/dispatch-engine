@@ -9,6 +9,8 @@ import { OrdersPage } from '../features/customer/OrdersPage.tsx';
 import { RestaurantPage } from '../features/customer/RestaurantPage.tsx';
 import { TrackingPage } from '../features/customer/TrackingPage.tsx';
 import { Placeholder } from '../features/Placeholder.tsx';
+import { MenuPage } from '../features/restaurant/MenuPage.tsx';
+import { OrderQueue } from '../features/restaurant/OrderQueue.tsx';
 import { HomeRedirect, RequireRole } from './guards.tsx';
 import { Layout } from './Layout.tsx';
 
@@ -35,8 +37,8 @@ export const routes: RouteObject[] = [
     { path: 'orders/:id', element: <TrackingPage /> },
   ]),
   area('restaurant', [
-    { index: true, element: <Placeholder title="Order queue" task="T25" /> },
-    { path: 'menu', element: <Placeholder title="Menu" task="T25" /> },
+    { index: true, element: <OrderQueue /> },
+    { path: 'menu', element: <MenuPage /> },
   ]),
   area('rider', [
     { index: true, element: <Placeholder title="Shift" task="T26" /> },

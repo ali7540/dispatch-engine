@@ -6,6 +6,7 @@ export const qk = {
   myOrders: ['orders', 'mine'] as const,
   order: (id: string) => ['order', id] as const,
   tracking: (id: string) => ['order', id, 'tracking'] as const,
+  myRestaurant: ['restaurant', 'me'] as const,
   restaurantOrders: (status?: string) => ['restaurant', 'orders', status ?? 'all'] as const,
   riderOffer: ['rider', 'offer'] as const,
   riderTasks: ['rider', 'tasks'] as const,

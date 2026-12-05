@@ -340,7 +340,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 Loading/empty/error states present for list, menu, tracking (screenshots in `docs/screenshots/T24-*`).
 
 ### T25: Restaurant panel
-- [ ] Done
+- [~] Code complete 2026-12-05; Playwright (AC1) and screenshots (AC3) come in the Phase 3 test pass
+- **Evidence (so far):** AC1 component level `apps/web/test/restaurant.test.tsx > order queue > AC1: a restaurant:new-order event shows the order at once with a "new" badge, no refresh` (chime via Web Audio, tab title count). AC2 `AC2: marking a cancelled order ready shows the server message`. Also accept with chosen prep time, lane grouping, version-safe upsert. Menu availability toggle is optimistic with rollback.
 - **Depends on:** T23
 - **Read:** PRD FR-RES-* · API §4–5
 - **Build:** live order queue (new-order sound + badge), accept with prep time, reject with reason, prep-time adjust, mark ready, open/close toggle, item availability.
