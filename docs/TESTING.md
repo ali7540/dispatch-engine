@@ -28,7 +28,7 @@ export function testDeps(overrides: Partial<AppDeps> = {}): AppDeps {
            ml: new FakeMlClient(), llm: new FakeLlmClient(), logger: silentLogger(), ...overrides };
 }
 ```
-`buildApp(testDeps())` → Supertest. Worker processors are invoked directly (`await processors.offerExpiry(job)`) or via BullMQ with the test Redis and `waitUntil` helpers polling **the same Redis/DB** the code writes to.
+`buildApp(testDeps())` → Supertest. Delayed jobs run deterministically with `t.runJobs()` (the real ADR-0013 scheduler on the test Redis, driven by the fixed clock), asserting on **the same Redis/DB** the code writes to.
 
 ## 4. Test data
 - Factories in `test/helpers/factories.ts`: `makeUser`, `makeRestaurant`, `makeRider({at, status, gpsAgeSec})`, `makeOrder({status})`, each inserting via repos into the test DB and returning typed rows. Riders also write their Redis hash/GEO entries.

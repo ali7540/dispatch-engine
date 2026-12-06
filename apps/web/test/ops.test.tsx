@@ -3,6 +3,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CandidateBreakdown, DispatchDecision, OpsOrderDetail } from '@de/shared';
+import { RiderDrawerBody } from '../src/features/ops/LiveMap.tsx';
 import { OrderDetailPage } from '../src/features/ops/OrderDetailPage.tsx';
 import { termDiffs, whyChosen } from '../src/features/ops/explain.ts';
 import { mockFetch } from './helpers.ts';
@@ -163,5 +164,53 @@ describe('demand heatmap scale', () => {
     const idx = [1, 3, 5, 7, 9].map((v) => DEMAND_RAMP.indexOf(demandColor(v, 10)));
     expect(idx).toEqual([...idx].sort((a, b) => a - b));
     expect(demandColor(5, 0)).toBe(DEMAND_RAMP[0]);
+  });
+});
+
+describe('rider drawer (T36)', () => {
+  const RID = '00000000-0000-7000-8000-0000000000c1';
+  const rider = (accountStatus: string) => ({
+    id: RID,
+    name: 'Asha Rao',
+    vehicle: 'BIKE',
+    accountStatus,
+    status: 'BUSY',
+    location: { lat: 12.97, lng: 77.6 },
+    gpsAgeSec: 3,
+    activeOrders: 1,
+    shiftStartedAt: '2026-12-01T11:00:00.000Z',
+    recentOffers: [],
+  });
+
+  it('suspend needs a reason, posts it, then shows the rider as suspended', async () => {
+    let suspended = false;
+    const { calls, fn } = mockFetch(({ method }) => {
+      if (method === 'POST') {
+        suspended = true;
+        return {
+          status: 200,
+          body: {
+            riderId: RID,
+            accountStatus: 'SUSPENDED',
+            offerWithdrawn: false,
+            redispatchedOrderIds: [OID],
+            alertedOrderIds: [],
+          },
+        };
+      }
+      return { status: 200, body: rider(suspended ? 'SUSPENDED' : 'ACTIVE') };
+    });
+    renderRoute(page('/ops/map', <RiderDrawerBody riderId={RID} />), '/ops/map');
+    fireEvent.click(await screen.findByRole('button', { name: 'Suspend rider' }));
+    const confirm = screen.getByRole('button', { name: 'Suspend' });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Repeated complaints' } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')!.path).toBe(`/api/v1/ops/riders/${RID}/suspend`);
+    const init = fn.mock.calls.find(([, i]) => i?.method === 'POST')![1]!;
+    expect(JSON.parse(String(init.body))).toEqual({ reason: 'Repeated complaints' });
+    expect(await screen.findByRole('status')).toHaveTextContent('Suspended');
+    expect(screen.queryByRole('button', { name: 'Suspend rider' })).toBeNull();
   });
 });

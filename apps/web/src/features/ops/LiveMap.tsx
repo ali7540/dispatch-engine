@@ -1,7 +1,7 @@
 // Ops live map (T27): zone outlines, live riders (canvas layer), active orders at their restaurants,
 // and a drawer with rider details. Clicking an order opens its detail page.
 import { useCallback, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { CircleMarker, Polygon, Tooltip } from 'react-leaflet';
 import {
@@ -9,20 +9,32 @@ import {
   type DemandForecastView,
   type OpsOrderListItem,
   type OpsRiderDetail,
+  type SuspendRiderResponse,
   type Zone,
 } from '@de/shared';
-import { Badge, Drawer, ErrorState, LoadingState, MapBase } from '../../components/index.ts';
-import { api } from '../../lib/api-client.ts';
+import { Badge, Button, Drawer, ErrorState, LoadingState, MapBase } from '../../components/index.ts';
+import { api, ApiError } from '../../lib/api-client.ts';
 import { formatPaise, formatTime, humanize } from '../../lib/format.ts';
 import { fromGeoJson, toLeaflet } from '../../lib/geo.ts';
 import { qk } from '../../lib/query-keys.ts';
 import { DEMAND_RAMP, demandColor } from './demand.ts';
 import { RIDER_COLORS, RidersLayer } from './RidersLayer.tsx';
+import { ReasonDialog } from './ReasonDialog.tsx';
 
-function RiderDrawerBody({ riderId }: { riderId: string }) {
+export function RiderDrawerBody({ riderId }: { riderId: string }) {
+  const qc = useQueryClient();
   const q = useQuery({
     queryKey: qk.opsRider(riderId),
     queryFn: () => api.get<OpsRiderDetail>(`/ops/riders/${riderId}`),
+  });
+  const [confirming, setConfirming] = useState(false);
+  // Suspension (T36) is audited and takes the rider offline; their unpicked orders are re-dispatched.
+  const suspend = useMutation({
+    mutationFn: (reason: string) => api.post<SuspendRiderResponse>(`/ops/riders/${riderId}/suspend`, { reason }),
+    onSuccess: () => {
+      setConfirming(false);
+      void qc.invalidateQueries({ queryKey: qk.opsRider(riderId) });
+    },
   });
   if (q.isPending) return <LoadingState label="Loading rider" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
@@ -55,6 +67,29 @@ function RiderDrawerBody({ riderId }: { riderId: string }) {
         ))}
         {r.recentOffers.length === 0 && <li className="text-muted">None yet</li>}
       </ul>
+      {r.accountStatus === 'SUSPENDED' ? (
+        <p role="status" className="rounded-lg bg-stone-100 px-3 py-2">
+          Suspended
+          {suspend.data &&
+            ` · ${suspend.data.redispatchedOrderIds.length} order(s) re-dispatched, ${suspend.data.alertedOrderIds.length} with food in the bag (alert raised)`}
+        </p>
+      ) : (
+        <Button variant="danger" onClick={() => setConfirming(true)}>
+          Suspend rider
+        </Button>
+      )}
+      <ReasonDialog
+        open={confirming}
+        title={`Suspend ${r.name}`}
+        confirmLabel="Suspend"
+        busy={suspend.isPending}
+        error={suspend.error ? (suspend.error instanceof ApiError ? suspend.error.message : 'Suspend failed') : null}
+        onConfirm={(reason) => suspend.mutate(reason)}
+        onClose={() => {
+          setConfirming(false);
+          suspend.reset();
+        }}
+      />
     </div>
   );
 }

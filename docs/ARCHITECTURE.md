@@ -16,11 +16,11 @@ flowchart LR
 
   subgraph Server["apps/server (same codebase)"]
     API[API process\nExpress 5 + Socket.IO]
-    WK[Worker process\nBullMQ + stream consumers\n+ dispatch engine]
+    WK[Worker process\ndelayed jobs + stream consumers\n+ dispatch engine]
   end
 
   PG[(PostgreSQL 17\n+ PostGIS)]
-  RD[(Redis\nGEO · hashes · Streams\nBullMQ · Socket.IO adapter\nrate limits)]
+  RD[(Redis\nGEO · hashes · Streams\ndelayed jobs · Socket.IO adapter\nrate limits)]
   ML[ML service\nFastAPI\nETA · demand]
   LLM[[LLM API\nOpenAI-compatible\nGemini default]]
   OSM[[OSM tile server]]
@@ -43,7 +43,7 @@ flowchart LR
 | Component | Responsibility | Scales by |
 |---|---|---|
 | API process | REST, auth, validation, location ingest, Socket.IO gateway, copilot | Stateless; N replicas behind LB, Socket.IO Redis adapter |
-| Worker process | Outbox relay, stream consumers, dispatch trigger, offers, expiry, sweeper, analytics rollups | N replicas; BullMQ + consumer groups share work |
+| Worker process | Outbox relay, stream consumers, dispatch trigger, offers, expiry, sweeper, analytics rollups | N replicas; job leases (ADR-0013) + consumer groups share work; periodic jobs claim each period in Redis (T36) |
 | PostgreSQL/PostGIS | Source of truth: users, restaurants, orders, offers, decisions, events, history | Vertical + read replica; partition location history (stretch) |
 | Redis | Live rider state (GEO + hash), streams, queues, rate limits, socket pub/sub | Single node in demo; shard by city key prefix in design |
 | ML service | Stateless inference; models loaded at boot; training scripts offline | Replicas |
@@ -70,7 +70,7 @@ sequenceDiagram
   Rs-->>A: consumer → socket restaurant:new-order
   Re->>A: POST /orders/:id/accept {prepMinutes}
   A->>P: tx: PLACED→ACCEPTED, ready_at_estimate, dispatch_at + outbox
-  W->>W: BullMQ delayed job dispatch-trigger at dispatch_at
+  W->>W: delayed job dispatch-trigger at dispatch_at (ADR-0013)
   W->>P: ACCEPTED→DISPATCHING
   W->>Rs: GEOSEARCH candidates (radius ladder)
   W->>W: score (domain, pure) + ML ETA (fallback heuristic)
@@ -208,4 +208,4 @@ flowchart LR
 - `services/ml`: `app/` (FastAPI main, routes, model loader, schemas, settings), `training/` (export, features, train_eta.py, train_demand.py, evaluate.py), `models/` (versioned artifacts), `tests/`.
 
 ## 5. Cross-cutting decisions (see ADRs)
-ADR-0013 Redis delayed-job scheduler (replaces BullMQ) · ADR-0001 monorepo + single server codebase · 0002 Express 5 · 0003 Postgres+PostGIS+Redis GEO split · 0004 outbox + Redis Streams + BullMQ · 0005 sequential offers + atomic Lua reservation · 0006 auth tokens · 0007 Leaflet + OSM, straight-line × detour factor (no routing engine in P0) · 0008 ML service in Python with baselines · 0009 LLM copilot read-only, provider-agnostic, Gemini default · 0010 deployment (TBD) · 0011 dual-mode simulator.
+ADR-0013 Redis delayed-job scheduler (replaces BullMQ) · ADR-0001 monorepo + single server codebase · 0002 Express 5 · 0003 Postgres+PostGIS+Redis GEO split · 0004 outbox + Redis Streams (BullMQ part superseded by 0013) · 0005 sequential offers + atomic Lua reservation · 0006 auth tokens · 0007 Leaflet + OSM, straight-line × detour factor (no routing engine in P0) · 0008 ML service in Python with baselines · 0009 LLM copilot read-only, provider-agnostic, Gemini default · 0010 deployment (TBD) · 0011 dual-mode simulator.

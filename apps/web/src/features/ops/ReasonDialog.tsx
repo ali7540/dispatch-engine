@@ -1,4 +1,4 @@
-// Confirm dialog for audited ops actions (reassign, retry dispatch): a reason is required (T27 AC3).
+// Confirm dialog for audited ops actions (reassign, retry dispatch, suspend rider): a reason is required (T27 AC3).
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/index.ts';
 

@@ -69,7 +69,7 @@ Rider hash `de:rider:{id}`: `status, lat, lng, last_ping_at, accuracy_m, speed_m
 expected_pickup_eta = zone_median_pickup_eta(zone, hour)        # from ML or rolling stats; default 600 s (tuned in simulator, T20)
 dispatch_at = max(now, ready_at − expected_pickup_eta − DISPATCH_BUFFER_SEC)   # buffer 120 s
 ```
-- On `ACCEPTED`: schedule BullMQ job `dispatch-trigger` with `jobId = dispatch:{orderId}:{version}` and delay `dispatch_at − now`.
+- On `ACCEPTED`: schedule the delayed job `dispatch-trigger` (ADR-0013 scheduler) with id `dispatch-trigger:{orderId}` at `dispatch_at`; a prep-time change reschedules the same id.
 - On prep-time change / mark ready: recompute; if the order is still ACCEPTED, replace the job (new version). If already DISPATCHING, do nothing (the scorer uses the new ready_at).
 - `NEAREST` baseline strategy dispatches **immediately at ACCEPTED** (that's how naive systems behave). This difference is part of what the compare report measures.
 
