@@ -151,3 +151,55 @@ export async function listAudit(db: Queryable, before: { createdAt: string; id: 
     [before?.createdAt ?? null, before?.id ?? null, limit],
   );
 }
+
+/** Marks the rider suspended and offline and ends an open shift; null if already suspended (or unknown). */
+export async function suspendRider(
+  tx: Queryable,
+  riderId: string,
+  now: Date,
+): Promise<{ shift_id: string | null } | null> {
+  const row = await one<{ id: string }>(
+    tx,
+    `UPDATE riders SET account_status = 'SUSPENDED', live_status = 'OFFLINE'
+      WHERE id = $1 AND account_status <> 'SUSPENDED' RETURNING id`,
+    [riderId],
+  );
+  if (!row) return null;
+  const shift = await one<{ id: string }>(
+    tx,
+    `UPDATE rider_shifts SET ended_at = $2 WHERE rider_id = $1 AND ended_at IS NULL RETURNING id`,
+    [riderId, now],
+  );
+  return { shift_id: shift?.id ?? null };
+}
+
+/** Zone counters for GET /ops/zones/:id/stats; rider zone = the zone containing their last sampled position. */
+export async function zoneStats(db: Queryable, zoneId: string, now: Date, windowMin: number) {
+  return one<{
+    online: number;
+    idle: number;
+    active: number;
+    avg_eta: number | null;
+    late: number;
+  }>(
+    db,
+    `WITH z AS (SELECT id, boundary FROM zones WHERE id = $1),
+          zr AS (SELECT r.live_status FROM riders r, z
+                  WHERE r.last_location IS NOT NULL AND ST_Covers(z.boundary, r.last_location)
+                    AND EXISTS (SELECT 1 FROM rider_shifts s WHERE s.rider_id = r.id AND s.ended_at IS NULL))
+     SELECT (SELECT count(*)::int FROM zr) AS online,
+            (SELECT count(*)::int FROM zr WHERE live_status = 'IDLE') AS idle,
+            (SELECT count(*)::int FROM orders o WHERE o.pickup_zone_id = $1
+                AND o.status IN ('ACCEPTED','DISPATCHING','UNASSIGNABLE','ASSIGNED','AT_PICKUP','PICKED_UP')) AS active,
+            (SELECT avg(p.predicted_sec) FROM eta_predictions p JOIN orders o ON o.id = p.order_id
+              WHERE o.pickup_zone_id = $1
+                AND p.created_at >= $2::timestamptz - make_interval(mins => $3::int) AND p.created_at < $2::timestamptz) AS avg_eta,
+            (SELECT count(*)::int FROM orders o WHERE o.pickup_zone_id = $1 AND (
+                (o.delivered_at > o.promised_at
+                  AND o.delivered_at >= $2::timestamptz - make_interval(mins => $3::int) AND o.delivered_at < $2::timestamptz)
+                OR (o.status IN ('ACCEPTED','DISPATCHING','UNASSIGNABLE','ASSIGNED','AT_PICKUP','PICKED_UP')
+                  AND o.promised_at < $2::timestamptz))) AS late
+       FROM z`,
+    [zoneId, now, windowMin],
+  );
+}

@@ -22,6 +22,7 @@ export const DOMAIN_EVENT_TYPES = [
   'rider.shift_started',
   'rider.shift_ended',
   'rider.went_offline',
+  'rider.suspended',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 

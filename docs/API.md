@@ -128,15 +128,15 @@ Order = {
 ## 7. Ops
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/ops/riders?bbox=minLng,minLat,maxLng,maxLat&status&limit≤5000` | Live riders from Redis `{items:[{id,lat,lng,status,gpsAgeSec,activeOrders}]}` |
+| GET | `/ops/riders?bbox=minLng,minLat,maxLng,maxLat&status&limit≤5000` | Live riders from Redis (GEO index + hashes, same source as `ops:riders-snapshot`) `{items:[{id,lat,lng,status,gpsAgeSec,activeOrders}]}`; bbox defaults to the city bbox; malformed or inverted bbox → 400 (T36) |
 | GET | `/ops/riders/:id` | `OpsRiderDetail = {id, name, vehicle, accountStatus, status, location, gpsAgeSec, activeOrders, shiftStartedAt, recentOffers[≤10]}` (T27) |
-| POST | `/ops/riders/:id/suspend` | `{reason}` audited; releases pending offer, re-dispatches unpicked orders |
+| POST | `/ops/riders/:id/suspend` | `{reason (3..200)}` → `{riderId, accountStatus:"SUSPENDED", offerWithdrawn, redispatchedOrderIds, alertedOrderIds}`. Rider → SUSPENDED + OFFLINE, open shift ended, event `rider.suspended`, audited `SUSPEND_RIDER`; pending offer withdrawn (`declineReason: RIDER_SUSPENDED`) and its order re-offered; ASSIGNED and AT_PICKUP orders re-dispatched without the rider; PICKED_UP orders stay with the rider and raise a critical `RIDER_OFFLINE_WITH_FOOD` alert. Already suspended → 409 INVALID_TRANSITION; unknown → 404. A suspended rider cannot start a shift (409 RIDER_UNAVAILABLE) (T36) |
 | GET | `/ops/orders?status&zoneId&late&from&to&limit≤100&cursor` | Paginated `OpsOrderListItem = {id, status, restaurantName, pickup, pickupZoneId, dropZoneId, totalPaise, placedAt, promisedAt, deliveredAt, assignedRider, late}`; `zoneId` matches pickup or drop zone; late = past the promise and not delivered, or delivered after it (T27) |
 | GET | `/ops/orders/:id` | `OpsOrderDetail = Order + {pickupZoneId, late, timeline:[{type, at, actorUserId, payload}], offers:[OpsOffer], decisions:[DispatchDecision]}`; candidates carry `riderName` (T27) |
 | POST | `/ops/orders/:id/reassign` | `{reason (3..200)}` → `202`; ASSIGNED/AT_PICKUP → DISPATCHING excluding the current rider (released), audited `REASSIGN`. Choosing a specific rider is not offered in v1. 409 from other states |
 | POST | `/ops/orders/:id/retry-dispatch` | UNASSIGNABLE → DISPATCHING, audited |
 | GET | `/ops/zones` | `[{id,name,boundary(GeoJSON)}]` |
-| GET | `/ops/zones/:id/stats?window=15m|1h` | `{onlineRiders, idleRiders, activeOrders, avgPickupEtaSec, lateOrders}` |
+| GET | `/ops/zones/:id/stats?window=15m|1h` | `ZoneStats = {zoneId, window, onlineRiders, idleRiders, activeOrders, avgPickupEtaSec, lateOrders}` (default 15m). Riders count by their last sampled position; activeOrders = open orders picked up in the zone; avgPickupEtaSec = mean predicted pickup ETA in the window; lateOrders = deliveries that finished late in the window + open orders already past their promise. Unknown zone → 404 (T36) |
 | GET | `/ops/analytics/summary?from&to&zoneId?` | `AnalyticsSummary` = DISPATCH_ENGINE §13 KPIs over orders **placed** in [from, to) (default last 24 h, max 31 days; zone = pickup zone): orders, delivered, cancelled, unassignable, deliveryP50/P90Sec, latePct, riderWaitAvgSec, foodWaitAvgSec, offerAcceptancePct, offersPerAssignedOrder, utilisationPct (approx.), dispatchLatencyP50/95/99Ms. Cached 30 s (T28) |
 | GET | `/ops/analytics/timeseries?metric&bucket=5m\|15m\|1h&from&to&zoneId?` | `metric ∈ orders, delivered, late_pct, delivery_p50_sec, acceptance_pct, dispatch_p95_ms` → `{metric, bucket, points:[{t, value}]}`, every bucket present (counts 0, rates null when empty), ≤ 2000 points, cached 30 s |
 | GET | `/ops/analytics/eta-accuracy?from&to` | Online pickup-ETA error per model version: `{from, to, items:[{modelVersion, n, maeSec, baselineMaeSec}]}` over legs that reached the restaurant in the range (T31) |
@@ -195,6 +195,7 @@ All payload schemas: `packages/shared/src/events.ts`.
 | Date | Change |
 |---|---|
 | 2026-11-30 | v1 drafted |
+| 2026-12-06 | T36: `GET /ops/riders`, `POST /ops/riders/:id/suspend`, `GET /ops/zones/:id/stats` implemented (they were documented since v1 but missing; found by the generated authorization-matrix test, E018). The matrix test now fails if a route is undocumented or a documented route is missing |
 | 2026-12-06 | T33: copilot endpoints implemented (limits, 503, conversation ownership) |
 | 2026-12-06 | T32: `/ops/demand/forecast` implemented (shape extended with zoneName, predictedTotal, suggestion object) |
 | 2026-12-06 | T31: `/ops/analytics/eta-accuracy` |

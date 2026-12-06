@@ -139,6 +139,55 @@ export const OpsRiderDetail = z.object({
 });
 export type OpsRiderDetail = z.infer<typeof OpsRiderDetail>;
 
+/** Suspending a rider takes them offline and re-dispatches what they have not picked up yet (T36). */
+export const SuspendRiderRequest = z.strictObject({ reason: z.string().trim().min(3).max(200) });
+export const SuspendRiderResponse = z.object({
+  riderId: Uuid,
+  accountStatus: z.literal('SUSPENDED'),
+  offerWithdrawn: z.boolean(),
+  redispatchedOrderIds: z.array(Uuid),
+  /** Orders already picked up: food is in the bag, so ops get a critical alert instead. */
+  alertedOrderIds: z.array(Uuid),
+});
+export type SuspendRiderResponse = z.infer<typeof SuspendRiderResponse>;
+
+/** `bbox=minLng,minLat,maxLng,maxLat` (GeoJSON order). */
+export const OpsRidersQuery = z.strictObject({
+  bbox: z
+    .string()
+    .transform((v) => v.split(',').map(Number))
+    .pipe(
+      z
+        .tuple([z.number(), z.number(), z.number(), z.number()])
+        .refine(([a, b, c, d]) => a < c && b < d, 'bbox must be minLng,minLat,maxLng,maxLat'),
+    )
+    .optional(),
+  status: z.enum(RIDER_LIVE_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(5000).default(5000),
+});
+export const OpsRiderListItem = z.object({
+  id: Uuid,
+  lat: z.number(),
+  lng: z.number(),
+  status: z.enum(RIDER_LIVE_STATUSES),
+  gpsAgeSec: z.number().int().nullable(),
+  activeOrders: z.number().int(),
+});
+export type OpsRiderListItem = z.infer<typeof OpsRiderListItem>;
+
+export const ZoneStatsQuery = z.strictObject({ window: z.enum(['15m', '1h']).default('15m') });
+export const ZoneStats = z.object({
+  zoneId: Uuid,
+  window: z.enum(['15m', '1h']),
+  onlineRiders: z.number().int(),
+  idleRiders: z.number().int(),
+  activeOrders: z.number().int(),
+  avgPickupEtaSec: z.number().int().nullable(),
+  /** Deliveries of the zone that finished late in the window plus open orders already past their promise. */
+  lateOrders: z.number().int(),
+});
+export type ZoneStats = z.infer<typeof ZoneStats>;
+
 export const AuditEntry = z.object({
   id: Uuid,
   actorUserId: Uuid.nullable(),

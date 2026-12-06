@@ -390,8 +390,8 @@ export function createDispatchEngine(deps: AppDeps) {
       if (previouslyAssignedRiderId) await completeTask(redis, previouslyAssignedRiderId, clock.now().getTime());
     },
 
-    /** Assigned rider disappeared before pickup (sweeper) → back to DISPATCHING without them. */
-    async riderLost(orderId: string, riderId: string): Promise<void> {
+    /** Assigned rider disappeared (sweeper) or was suspended (ops) before pickup → back to DISPATCHING without them. */
+    async riderLost(orderId: string, riderId: string, cause: 'GPS_LOST' | 'SUSPENDED' = 'GPS_LOST'): Promise<void> {
       const order = await repo.findDispatchOrder(db, orderId);
       if (!order || order.status !== 'ASSIGNED' || order.assignedRiderId !== riderId) return;
       const now = clock.now();
@@ -401,7 +401,7 @@ export function createDispatchEngine(deps: AppDeps) {
           userId: null,
           now,
           patch: { assignedRiderId: null, assignedAt: null, dispatchAttempts: 0 },
-          payload: { riderId },
+          payload: { riderId, cause },
         });
         await repo.excludeRider(tx, orderId, riderId);
         await repo.insertAlert(tx, {
@@ -409,7 +409,10 @@ export function createDispatchEngine(deps: AppDeps) {
           severity: 'warn',
           orderId,
           riderId,
-          message: 'Assigned rider stopped sending GPS before pickup; re-dispatching',
+          message:
+            cause === 'SUSPENDED'
+              ? 'Assigned rider was suspended before pickup; re-dispatching'
+              : 'Assigned rider stopped sending GPS before pickup; re-dispatching',
           at: now,
         });
       });

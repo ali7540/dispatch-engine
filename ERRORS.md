@@ -18,6 +18,39 @@ Every bug found or fixed goes here (use `/fix-bug`). Newest at the top. An empty
 
 ## Entries
 
+### E020: Periodic worker jobs and the API alert relay ran once per instance (duplicate alerts with N instances)
+- Date: 2026-12-06 · Task: T36 · Area: infra
+- Symptom: none visible with one API and one worker; review findings R2 #8 (sweeper in every worker) and R3 #2 (alert relay in every API, emitting through the Redis adapter, so each alert reached ops N times).
+- Exact error: against the old notifier: `expected [ 'one', 'one', 'two', 'two' ] to deeply equal [ 'one', 'two' ]` (two API instances, each alert twice). The worker side had no shared claim at all (read from `worker.ts`); its test covers the new guard.
+- Reproduction: `analytics.test.ts > regression: E020 …` against the T35 notifier.
+- Hypotheses: 1) per-process timers with no shared claim (confirmed by reading `worker.ts` and `notifier.ts`).
+- Root cause: periodic work assumed a single instance.
+- Fix: `redis/lock.ts runOncePerPeriod` (SET NX PX 0.9 × period on `de:lock:{job}`) wraps sweeper, reconciler and ml-refresh; the alert relay claims `de:alert-sent:{alertId}` with SET NX EX before emitting.
+- Regression test: `jobs.test.ts > regression: E020 two workers ticking at the same time run the job once`, `analytics.test.ts > regression: E020 with two API instances each alert is emitted once`.
+- Lesson: anything on a timer runs once per process; when it has side effects visible to users, claim it in Redis.
+
+### E019: A failing delayed job overwrote a newer schedule of the same id
+- Date: 2026-12-06 · Task: T36 · Area: dispatch (jobs)
+- Symptom: review finding R2 #6: if `dispatch-trigger` failed while a prep-time change rescheduled it, the retry replaced the new run time and data with the old ones; the dead-letter path also deleted the newer job's data, which made the scheduler treat it as cancelled.
+- Exact error: against the old scheduler: `expected 1796126401000 to be 1796126460000` (retry time instead of the rescheduled time) and, dead-list path, `expected [] to deeply equal [ 'new' ]` (newer job dropped).
+- Reproduction: `jobs.test.ts > regression: E019 …` (handler reschedules the same id, then throws).
+- Hypotheses: 1) the catch branch calls `schedule()` unconditionally (confirmed); 2) `ack` has the same race (refuted: it already compares the data it ran).
+- Root cause: retry and dead-letter paths did not check whether the job had been replaced while running.
+- Fix: new Lua `jobs-retry.lua` reschedules only if `de:jobs:data[id]` still equals the job we ran and the id is not due again (atomic); the dead-letter path now uses the same guarded `ack`.
+- Regression test: `jobs.test.ts > regression: E019 a failing run does not overwrite a newer schedule of the same id` + dead-list test.
+- Lesson: every write-back after running a job must compare with what was claimed; someone may have replaced it meanwhile.
+
+### E018: Three endpoints documented in API.md since v1 were never implemented
+- Date: 2026-12-06 · Task: T36 · Area: ops
+- Symptom: the new generated authorization matrix compared the router table with API.md and failed: `GET /ops/riders`, `POST /ops/riders/:id/suspend` and `GET /ops/zones/:id/stats` answered 404. Suspension was also review R1 #1's plan ("suspension (T36 ops) calls setOffline").
+- Exact error: `GET /ops/riders without a token: expected 404 to be 401`; route list diff of 3 entries.
+- Reproduction: `authz-matrix.test.ts` against the T35 code.
+- Hypotheses: 1) routes mounted under another path (refuted: router walk shows none); 2) never built because T27 scoped the ops UI to what it needed (confirmed: the map uses the socket snapshot, zone stats were only built as a copilot tool).
+- Root cause: docs-first API with no test tying the doc to the router.
+- Fix: implemented all three (`modules/ops/live-service.ts`; sweeper and suspension share `dispatch/rider-work.ts`; ops map snapshot and `/ops/riders` share `riders/live-query.ts`); the matrix test keeps router, matrix and API.md in sync.
+- Regression test: `authz-matrix.test.ts > regression: E018 every route in the router is documented in docs/API.md, and every documented route exists` + `ops.test.ts > rider suspension (T36…)`, `live riders and zone stats (T36)`.
+- Lesson: a documented endpoint without a test is a promise nobody checks; generate the check from the router.
+
 ### E017: Copilot zone-stats tool failed with "operator does not exist: timestamp with time zone >= interval"
 - Date: 2026-12-06 · Task: T33 · Area: copilot
 - Symptom: `get_zone_stats` threw on the eval world; found by the new integration test before commit.

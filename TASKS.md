@@ -479,7 +479,6 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC3 Results copied into PROGRESS metrics history, ADR Results tables and README results table. If a target is missed, report it honestly with the bottleneck found (profiling evidence).
 
 ### T36: Resilience and security hardening pass
-- [ ] Done
 - **Depends on:** T35, T34
 - **Read:** security.md · dispatch-safety.md · TESTING §6 · all REVIEW reports
 - **Build:** failure tests (Redis restart → rebuild; worker kill mid-offer; ML down; LLM down); security checklist run (authz matrix complete, headers, CORS, cookie flags, rate limits per user, input limits, `npm audit`, `pip-audit`, secret scan with `gitleaks` or equivalent); fix findings via `/fix-bug`.
@@ -488,6 +487,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC2 Authorization matrix test covers every endpoint in API.md (generated from router table; fails if a new route lacks a case).
   - AC3 Secret scan clean on full git history (paste).
   - AC4 All High findings from REVIEW reports closed (list with commit hashes).
+- [x] Done 2026-12-06
+- **Evidence:** AC1 failure scenarios, all automated: Redis data loss → `rider-live-ops.test.ts > rebuildRiderState > flushing Redis then rebuilding restores status and shift from Postgres` + reconciler drift test; worker killed mid-offer → `dispatch.test.ts > worker killed mid-offer: the claimed expiry job is reaped after its lease and fires on the next worker (T36)` (plus the DEMO-4 live run with the worker killed, PROGRESS 2026-12-05, all 7 checks ✔); DEMO-5 stale GPS before pickup → `delivery.test.ts > staleness sweeper (T17)` (re-dispatch + RIDER_LOST alert; PICKED_UP → alert only); ML down → `dispatch.test.ts > dispatch > works with ML service down…`, `ml-client.test.ts` timeout/breaker tests; LLM down → `copilot.test.ts > LLM error → 503 DEPENDENCY_UNAVAILABLE…`. AC2 `authz-matrix.test.ts`: walks the Express router (61 routes), asserts router = matrix = API.md tables (param names ignored), then per protected route: no token 401, every other role 403 FORBIDDEN, allowed roles pass the role check — 57 tests ✔; it found E018 (3 documented ops endpoints missing; implemented with tests in `ops.test.ts`). AC3 `make secret-scan` (own gitleaks-equivalent scanner, rules unit-tested with planted values in `secret-scan.test.ts`, 15 ✔): `history: 43 commits, 36526 added lines scanned → 0 findings` / `working tree: 415 files scanned → 0 findings`. AC4 the only High finding in REVIEW_T01-T12/T13-T22/T23-T29 is R2 #1 (E009), fixed in 1ff1a0b; Mediums/Lows scheduled for T36 closed here: R2 #6 (E019), R2 #8 + R3 #2 (E020), R2 #10 / F5 (`npm audit` 0 via `ws` override), R3 #7 / F3 (matrix). Checklist: `security.test.ts` 6 ✔ (helmet headers, CORS allow-list, cookie HttpOnly/Secure/SameSite=Lax/path, 64 KB limit, envelope without stack, 404 envelope); per-user limits already tested (auth, copilot, offer actions). `make check` green (6 + 343 + 12 + 50 + 14 ML); `make test-e2e` 7/7 in 1.7 min. Not done (needs download approval, Q5): `pip-audit`; prom-client → @prometheus-io/client and ESLint 10 (R1 #5).
 
 ### T37: 👤 README, demo assets, results
 - [ ] Done

@@ -10,6 +10,7 @@ import { evalScript, loadLua } from '../redis/client.ts';
 
 const CLAIM = loadLua('jobs-claim');
 const REAP = loadLua('jobs-reap');
+const RETRY = loadLua('jobs-retry');
 const K = { due: 'de:jobs:due', processing: 'de:jobs:processing', data: 'de:jobs:data', dead: 'de:jobs:dead' } as const;
 
 export type JobName = 'dispatch-trigger' | 'dispatch-attempt' | 'offer-expiry';
@@ -79,15 +80,23 @@ export class JobScheduler {
         await this.redis.zrem(K.processing, id);
         if (attempts + 1 >= MAX_JOB_ATTEMPTS) {
           this.logger.error({ err, id, name }, 'job failed permanently; moved to dead list');
-          await this.redis
-            .multi()
-            .hdel(K.data, id)
-            .rpush(K.dead, JSON.stringify({ id, name, data, error: String(err) }))
-            .exec();
+          await this.redis.rpush(K.dead, JSON.stringify({ id, name, data, error: String(err) }));
+          await this.ack(id, raw); // keeps a newer schedule of the same id, like a successful run
         } else {
           const backoffMs = 1000 * 2 ** attempts;
-          this.logger.warn({ err, id, name, attempts }, 'job failed; retrying');
-          await this.schedule(name, id, new Date(now + backoffMs), data, attempts + 1);
+          // Only if nobody rescheduled this id while it ran; a newer schedule wins (review R2 #6).
+          const retried = await evalScript(
+            this.redis,
+            RETRY,
+            2,
+            K.due,
+            K.data,
+            id,
+            raw,
+            JSON.stringify({ name, data, attempts: attempts + 1 }),
+            now + backoffMs,
+          );
+          this.logger.warn({ err, id, name, attempts, retried: retried === 1 }, 'job failed; retrying');
         }
       }
     }

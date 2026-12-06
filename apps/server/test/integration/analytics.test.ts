@@ -273,4 +273,20 @@ describe('alerts', () => {
       { room: 'ops', event: 'ops:alert', payload: expect.objectContaining({ message: 'rider lost' }) },
     ]);
   });
+
+  it('regression: E020 with two API instances each alert is emitted once (review R3 #2)', async () => {
+    const emitted: string[] = [];
+    const io = {
+      to: () => ({ emit: (_event: string, payload: { message: string }) => emitted.push(payload.message) }),
+    } as unknown as Server;
+    const [a, b] = [createNotifier(io, t.deps), createNotifier(io, t.deps)];
+    t.clock.advance(1000);
+    for (const msg of ['one', 'two'])
+      await t.deps.db.query(
+        `INSERT INTO alerts (id, type, severity, message, created_at) VALUES ($1, 'RIDER_LOST', 'warn', $2, $3)`,
+        [uuidv7(), msg, t.clock.now()],
+      );
+    await Promise.all([a.alertsTick(), b.alertsTick()]);
+    expect(emitted.sort()).toEqual(['one', 'two']);
+  });
 });

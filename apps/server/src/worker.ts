@@ -9,6 +9,7 @@ import { ML_REFRESH_MS, createDemandService } from './modules/demand/service.ts'
 import { sweepStaleRiders } from './jobs/sweeper.ts';
 import { historySamplerHandler } from './modules/riders/history-sampler.ts';
 import { keys } from './redis/keys.ts';
+import { runOncePerPeriod } from './redis/lock.ts';
 
 export const SWEEP_INTERVAL_MS = 10_000;
 
@@ -32,17 +33,32 @@ export function buildWorker(deps: AppDeps): Worker {
   const consumerId = `${hostname()}-${process.pid}`;
   const engine = engineFor(deps);
   const stopJobs = deps.jobs.start(jobHandlers(deps));
+  // Periodic jobs run once per period across all worker instances (review R2 #8): no duplicated alerts or repairs.
+  const periodic = (job: string, periodMs: number, fn: () => Promise<unknown>, onError: (err: unknown) => void) => () =>
+    void runOncePerPeriod(deps.redis, job, periodMs, fn).catch(onError);
   const sweep = setInterval(
-    () => void sweepStaleRiders(deps, engine).catch((err) => deps.logger.error({ err }, 'sweeper failed')),
+    periodic(
+      'sweeper',
+      SWEEP_INTERVAL_MS,
+      () => sweepStaleRiders(deps, engine),
+      (err) => deps.logger.error({ err }, 'sweeper failed'),
+    ),
     SWEEP_INTERVAL_MS,
   );
   const reconcile = createReconciler(deps);
-  const runReconcile = () => void reconcile().catch((err) => deps.logger.error({ err }, 'reconciler failed'));
+  const runReconcile = periodic('reconciler', RECONCILE_INTERVAL_MS, reconcile, (err) =>
+    deps.logger.error({ err }, 'reconciler failed'),
+  );
   runReconcile(); // at start: repairs drift left by a crash of the previous worker
   const reconcileTimer = setInterval(runReconcile, RECONCILE_INTERVAL_MS);
   // ml-refresh (T32): demand forecasts for the ops map, every 5 min; never blocks dispatch.
   const demand = createDemandService(deps);
-  const runRefresh = () => void demand.refresh().catch((err) => deps.logger.warn({ err }, 'ml-refresh failed'));
+  const runRefresh = periodic(
+    'ml-refresh',
+    ML_REFRESH_MS,
+    () => demand.refresh(),
+    (err) => deps.logger.warn({ err }, 'ml-refresh failed'),
+  );
   runRefresh();
   const refreshTimer = setInterval(runRefresh, ML_REFRESH_MS);
   const stops = [

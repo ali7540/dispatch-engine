@@ -15,6 +15,7 @@ import { presentOrder } from '../modules/orders/presenter.ts';
 import { findOffer } from '../modules/dispatch/repo.ts';
 import { offerView } from '../modules/dispatch/offer-view.ts';
 import { keys } from '../redis/keys.ts';
+import { ridersInBox } from '../modules/riders/live-query.ts';
 import { rooms, type SocketData } from './gateway.ts';
 
 /** Customer tracking updates at most every 2 s per order (API §10). */
@@ -24,6 +25,8 @@ export const OPS_SNAPSHOT_MS = 1000;
 /** New alerts are written by the worker; the API looks for them this often and pushes `ops:alert` (T28). */
 export const ALERT_RELAY_MS = 5000;
 export const OPS_SNAPSHOT_MAX = 5000;
+/** How long an alert id stays claimed; far longer than the relay's look-back, so no instance re-emits it. */
+export const ALERT_SENT_TTL_SEC = 3600;
 
 /** `previousRiderId` (ops reassign) or `riderId` (rider lost) from an order event's JSON payload. */
 function previousRiderOf(payload: string | undefined): string | null {
@@ -132,34 +135,10 @@ export function createNotifier(io: Server, deps: AppDeps) {
       const vp = (s.data as SocketData).viewport;
       if (!vp) continue;
       const [minLng, minLat, maxLng, maxLat] = vp;
-      const center = { lng: (minLng + maxLng) / 2, lat: (minLat + maxLat) / 2 };
-      const widthM = haversineM({ lat: center.lat, lng: minLng }, { lat: center.lat, lng: maxLng });
-      const heightM = haversineM({ lat: minLat, lng: center.lng }, { lat: maxLat, lng: center.lng });
-      const found = (await redis.call(
-        'GEOSEARCH',
-        keys.ridersGeo(),
-        'FROMLONLAT',
-        center.lng,
-        center.lat,
-        'BYBOX',
-        Math.ceil(widthM),
-        Math.ceil(heightM),
-        'm',
-        'COUNT',
-        OPS_SNAPSHOT_MAX,
-        'WITHCOORD',
-      )) as [string, [string, string]][];
-      const pipe = redis.pipeline();
-      for (const [id] of found) pipe.hget(keys.rider(id), 'status');
-      const statuses = (await pipe.exec()) ?? [];
+      const found = await ridersInBox(redis, { minLng, minLat, maxLng, maxLat }, OPS_SNAPSHOT_MAX);
       s.emit(SOCKET_EVENTS.opsRidersSnapshot, {
         at: deps.clock.now().toISOString(),
-        riders: found.map(([id, [lng, lat]], i) => ({
-          id,
-          lat: Number(lat),
-          lng: Number(lng),
-          status: (statuses[i]?.[1] as string) ?? 'OFFLINE',
-        })),
+        riders: found.map(({ id, lat, lng, status }) => ({ id, lat, lng, status })),
       });
       metrics.socketEmits.inc({ event: SOCKET_EVENTS.opsRidersSnapshot });
     }
@@ -175,7 +154,12 @@ export function createNotifier(io: Server, deps: AppDeps) {
         WHERE (created_at, id) > ($1::timestamptz, $2::uuid) ORDER BY created_at, id LIMIT 50`,
       [alertsSince, alertsSinceId],
     );
-    for (const a of rows) emit(rooms.ops(), SOCKET_EVENTS.opsAlert, toAlertView(a));
+    // Every API instance runs this relay and emits through the Redis adapter, so without a claim each alert would
+    // reach ops once per instance (review R3 #2). The first instance to claim an alert id emits it.
+    for (const a of rows) {
+      const claimed = await redis.set(keys.alertSent(a.id), '1', 'EX', ALERT_SENT_TTL_SEC, 'NX');
+      if (claimed === 'OK') emit(rooms.ops(), SOCKET_EVENTS.opsAlert, toAlertView(a));
+    }
     const last = rows.at(-1);
     if (last) {
       alertsSince = last.created_at;

@@ -1,12 +1,11 @@
 // Rider staleness sweeper (DISPATCH_ENGINE §9), run every 10 s by the worker:
-//   GPS silent > 120 s → rider goes OFFLINE: pending offer withdrawn, unpicked ASSIGNED orders re-dispatched,
-//   orders already at/after pickup only raise an ops alert (food is in the bag — a human must handle it).
+//   GPS silent > 120 s → rider goes OFFLINE and hands back their work (modules/dispatch/rider-work.ts).
 import type { AppDeps } from '../deps.ts';
 import { many, withTx } from '../db/pool.ts';
 import { RIDER_OFFLINE_SEC } from '../domain/dispatch/config.ts';
 import { insertEvent } from '../events/outbox.ts';
 import type { DispatchEngine } from '../modules/dispatch/engine.ts';
-import * as dispatchRepo from '../modules/dispatch/repo.ts';
+import { releaseRiderWork } from '../modules/dispatch/rider-work.ts';
 import { setOffline } from '../modules/riders/live-state.ts';
 import { keys } from '../redis/keys.ts';
 
@@ -30,28 +29,7 @@ export async function sweepStaleRiders(deps: AppDeps, engine: DispatchEngine): P
     if (now.getTime() - last <= RIDER_OFFLINE_SEC * 1000) continue;
     lost.push(r.id);
 
-    const offer = await dispatchRepo.pendingOfferForRider(deps.db, r.id);
-    if (offer) {
-      // Withdraw and immediately look for someone else.
-      await engine.expireNow(offer.id, 'RIDER_OFFLINE');
-    }
-    const active = await many<{ id: string; status: string }>(
-      deps.db,
-      `SELECT id, status FROM orders WHERE assigned_rider_id = $1 AND status IN ('ASSIGNED','AT_PICKUP','PICKED_UP')`,
-      [r.id],
-    );
-    for (const o of active) {
-      if (o.status === 'ASSIGNED') await engine.riderLost(o.id, r.id);
-      else
-        await dispatchRepo.insertAlert(deps.db, {
-          type: 'RIDER_OFFLINE_WITH_FOOD',
-          severity: 'critical',
-          orderId: o.id,
-          riderId: r.id,
-          message: `Rider stopped sending GPS while order is ${o.status}`,
-          at: now,
-        });
-    }
+    await releaseRiderWork(deps, engine, r.id, { kind: 'GPS_LOST' });
     await withTx(deps.db, async (tx) => {
       await tx.query(`UPDATE riders SET live_status = 'OFFLINE' WHERE id = $1`, [r.id]);
       if (r.shift_id)

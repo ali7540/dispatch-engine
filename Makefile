@@ -93,6 +93,8 @@ sim-history: ## ML training data from the offline simulator: N full days, same f
 	npm run history -w @de/simulator -- --days $(or $(DAYS),14)
 loadtest: ## k6 against the dev stack (make dev-api + dev-worker running; make seed RIDERS=10000): SCRIPT=mixed|location_ingest|order_create DURATION=5m
 	$(SERVER) loadtest -- --script $(or $(SCRIPT),mixed) --duration $(or $(DURATION),5m) --rate $(or $(RATE),2500) $(if $(SUMMARY),--summary $(SUMMARY),)
+secret-scan: ## Scan the full git history + working tree for secrets (T36; gitleaks-equivalent rules, exit 1 on findings)
+	$(SERVER) secret-scan
 eval: eval-copilot ml-eval ## All evals (copilot needs LLM_API_KEY; ML needs trained models)
 eval-copilot: ## Copilot eval on the eval world (👤 key in .env); EVAL_DRY_RUN=1 checks gold facts without a key
 	$(SERVER) eval-copilot -- $(if $(EVAL_DRY_RUN),--dry-run,)

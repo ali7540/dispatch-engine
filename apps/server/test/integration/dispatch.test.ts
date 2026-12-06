@@ -8,7 +8,8 @@ import { HttpMlClient } from '../../src/clients/ml/http-ml-client.ts';
 import type { AppDeps } from '../../src/deps.ts';
 import { baselineEtaSec } from '../../src/domain/ml-baselines.ts';
 import { MAX_ATTEMPTS } from '../../src/domain/dispatch/config.ts';
-import { jobIds } from '../../src/jobs/scheduler.ts';
+import { JobScheduler, jobIds } from '../../src/jobs/scheduler.ts';
+import { silentLogger } from '../../src/config/logger.ts';
 import { uuidv7 } from '../../src/lib/ids.ts';
 import { keys } from '../../src/redis/keys.ts';
 import * as dispatchRepo from '../../src/modules/dispatch/repo.ts';
@@ -259,6 +260,31 @@ describe('accept / decline / expiry (T16)', () => {
     expect((await accept(s.other, next.id)).status).toBe(200);
     await engineFor(t.deps).expire(next.id); // late job: must not undo the accept
     expect((await dispatchRepo.findOffer(t.deps.db, next.id))!.status).toBe('ACCEPTED');
+  });
+
+  it('worker killed mid-offer: the claimed expiry job is reaped after its lease and fires on the next worker (T36)', async () => {
+    const s = await offered();
+    t.clock.set(s.offer.expiresAt);
+    // Worker A claims the due offer-expiry job and dies before finishing (handler never settles).
+    const crashed = new JobScheduler(t.deps.redis, t.clock, silentLogger);
+    let claimed!: () => void;
+    const inHandler = new Promise<void>((r) => (claimed = r));
+    void crashed.runDue({
+      'offer-expiry': () => {
+        claimed();
+        return new Promise<void>(() => undefined);
+      },
+    });
+    await inHandler;
+    expect(await t.deps.redis.zscore('de:jobs:processing', jobIds.offerExpiry(s.offer.id))).not.toBeNull();
+    expect((await dispatchRepo.findOffer(t.deps.db, s.offer.id))!.status).toBe('PENDING');
+    // Worker B starts; once the 30 s lease has passed, the job is put back and runs.
+    t.clock.advance(31_000);
+    await moveRider(t, s.other.id, north(MG_ROAD, 900));
+    await t.runJobs();
+    expect((await dispatchRepo.findOffer(t.deps.db, s.offer.id))!.status).toBe('EXPIRED');
+    await t.runJobs();
+    expect((await pending(s.orderId))?.riderId).toBe(s.other.id);
   });
 
   it(`${MAX_ATTEMPTS} failed attempts → UNASSIGNABLE + alert + auto-retry; ops retry is audited`, async () => {

@@ -248,6 +248,8 @@ Filled `actual_sec` when AT_PICKUP. Index `(model_version, created_at)` → onli
 | `de:jobs:data` | hash | none | job id → {name, data, attempts} |
 | `de:jobs:dead` | list | none | jobs that failed 5 times |
 | `de:rider:{id}` field `idle_since` | hash field | — | ms when the rider last became free (fairness term) |
+| `de:lock:{job}` | string | 0.9 × the job's period | one run per period of `sweeper` / `reconciler` / `ml-refresh` across worker instances (T36) |
+| `de:alert-sent:{alertId}` | string | 1 h | the first API instance to claim an alert emits `ops:alert` (no duplicates with N instances, T36) |
 | `de:socket.io*` | adapter | managed | Socket.IO Redis adapter pub/sub |
 
 ### Migration 0004 — analytics indexes (T28)
@@ -279,5 +281,6 @@ Tables (app pool only): `copilot_conversations (id, user_id, created_at)`, `copi
 | 2026-12-05 | 0003_event_sequence | `order_events.seq` identity column; timeline + relay ordered by seq (E005) |
 | 2026-11-30 | 0002_grants | dispatch_app DML grants + default privileges; roles created by infra/postgres/init/01-roles.sh |
 | 2026-12-05 | 0004_analytics_indexes | Analytics + ops order-list indexes (T27/T28) |
+| 2026-12-06 | — | T36: Redis keys `de:lock:{job}`, `de:alert-sent:{alertId}`; event type `rider.suspended`; audit action `SUSPEND_RIDER` |
 | 2026-12-06 | 0005_eta_online | eta_predictions: distance_m, baseline_sec, arrived_at + indexes (T31) |
 | 2026-12-06 | 0006_copilot | copilot_* read-only views + grants, copilot_conversations/messages (T33) |

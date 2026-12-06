@@ -12,6 +12,10 @@ export const keys = {
   /** Copilot: global tokens used on a UTC day, and one user's requests that day (T33). */
   copilotTokens: (day: string) => `de:copilot:tokens:${day}`,
   copilotUserDay: (userId: string, day: string) => `de:copilot:req:${userId}:${day}`,
+  /** Claim of one period of a periodic worker job (sweeper, reconciler, ml-refresh) across workers, T36. */
+  runLock: (job: string) => `de:lock:${job}`,
+  /** Marks an ops alert as already pushed to the ops room, so N API instances emit it once (T36). */
+  alertSent: (alertId: string) => `de:alert-sent:${alertId}`,
   processed: (consumer: string, eventId: string) => `de:processed:${consumer}:${eventId}`,
   lastHistorySample: (riderId: string) => `de:rider:${riderId}:last-history`,
 } as const;
