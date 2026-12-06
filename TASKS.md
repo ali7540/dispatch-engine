@@ -506,7 +506,6 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - `/prepare-checkpoint R4` → `reports/REVIEW_T30-T37.md`. Deployment starts only after High findings are fixed.
 
 ### T38: 👤 Deployment
-- [ ] Done
 - **Depends on:** R4
 - **Read:** ADR-0010 · ARCHITECTURE §3.2 · security.md
 - **Build:** re-search current free-tier/hosting facts; human decides; update ADR-0010 to Accepted; production compose/Dockerfiles, HTTPS, env secrets in the platform, `METRICS_TOKEN`, tile provider check, `SIM_ENABLED=false` publicly (separate demo toggle if wanted), backups for Postgres.
@@ -514,6 +513,8 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
   - AC1 👤 Public URL works for all four roles with demo accounts; HTTPS; cookies Secure.
   - AC2 `/dev/*` routes return 404 in production (curl output).
   - AC3 Runbook in `docs/RUNBOOK.md` (deploy, rollback, rotate secrets, restore backup).
+- [ ] Done — agent part complete 2026-12-06; waiting for 👤 platform choice + account + DNS (ADR-0010), then the first deploy.
+- **Evidence (so far):** hosting facts re-checked and recorded in ADR-0010 (status stays Proposed; agent recommends a single VM + Compose + Caddy). Files: `apps/server/Dockerfile` (api/worker/migrate, tsx moved to runtime deps), `apps/web/Dockerfile` (Vite build → Caddy), `infra/caddy/Caddyfile` (auto HTTPS, HSTS, same-origin `/api` + `/socket.io` proxy, `/metrics` and `/api/v1/dev/*` → 404), `docker-compose.prod.yml` (only Caddy publishes ports; `SIM_ENABLED=false`, `COOKIE_SECURE=true`, `METRICS_TOKEN` required, copilot off by default; one-shot `migrate`; nightly `pg_dump` with retention), `.env.example` production section. `docker compose -f docker-compose.prod.yml config` validates with dummy values and fails fast when a secret is missing (`required variable DB_APP_PASSWORD is missing a value`). AC2 (code level): `dev-sim.test.ts > T38 AC2: in production every /dev/* path is 404, even if SIM_ENABLED slipped past the settings guard` ✔ plus `settings.test.ts > production requires metrics token, secure cookies and no simulator`; the curl check is in RUNBOOK §1 for the real host. AC3: `docs/RUNBOOK.md` written (deploy, rollback, secret rotation table, backup + restore, observe). Not done yet: images never built (base-image downloads need approval), Caddyfile not validated by Caddy itself, restore not rehearsed, AC1 needs the public URL (👤), demo accounts in production undecided (Q7).
 
 ---
 

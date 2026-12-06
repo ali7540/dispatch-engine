@@ -31,6 +31,22 @@ describe('/dev/sim routes', () => {
     expect(res.status).toBe(404);
   });
 
+  it('T38 AC2: in production every /dev/* path is 404, even if SIM_ENABLED slipped past the settings guard', async () => {
+    const prod = await createTestContext({
+      settings: { ...loadSettings(process.env), nodeEnv: 'production', isProduction: true, simEnabled: true },
+    });
+    try {
+      const ops = await makeUser(prod, 'ops');
+      for (const path of ['/dev/sim/tokens', '/dev/sim/rider-tokens', '/dev/sim/runs', '/dev/sim/reset']) {
+        const res = await request(prod.app).post(api(path)).set('authorization', `Bearer ${ops.token}`).send({});
+        expect(res.status, path).toBe(404);
+        expect(res.body.error.code).toBe('NOT_FOUND');
+      }
+    } finally {
+      await prod.close();
+    }
+  });
+
   it('require the ops role', async () => {
     const rider = await makeUser(on, 'rider');
     expect((await request(on.app).post(api('/dev/sim/tokens')).send({ count: 1 })).status).toBe(401);

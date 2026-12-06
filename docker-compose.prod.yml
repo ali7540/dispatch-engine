@@ -1,0 +1,156 @@
+# Production stack on one VM (ADR-0010 option "single VM + Docker Compose + Caddy"; platform still to be decided).
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+# Only Caddy publishes ports (80/443). Postgres, Redis, API, worker and ML stay on the internal network.
+# Runbook: docs/RUNBOOK.md (deploy, rollback, rotate secrets, restore a backup).
+name: dispatch-prod
+
+x-server-env: &server-env
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  PORT: '3000'
+  API_PUBLIC_URL: https://${DOMAIN:?set DOMAIN}
+  CORS_ORIGINS: https://${DOMAIN}
+  TRUST_PROXY: 'true'
+  DATABASE_URL: postgres://dispatch_app:${DB_APP_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-dispatch_prod}
+  DATABASE_URL_MIGRATE: postgres://${POSTGRES_USER:-dispatch_owner}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-dispatch_prod}
+  DATABASE_URL_COPILOT_RO: postgres://dispatch_copilot_ro:${DB_COPILOT_RO_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-dispatch_prod}
+  DB_POOL_MAX: ${DB_POOL_MAX:-20}
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: ${JWT_SECRET:?}
+  COOKIE_SECURE: 'true'
+  METRICS_TOKEN: ${METRICS_TOKEN:?}
+  CITY_BBOX: ${CITY_BBOX:-77.45,12.85,77.75,13.10}
+  SIM_ENABLED: 'false'
+  ML_SERVICE_URL: http://ml:8001
+  ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN:?}
+  ML_ETA_ENABLED: ${ML_ETA_ENABLED:-false}
+  # Copilot stays off publicly until its evals are run with a real model (review R4 #3).
+  COPILOT_ENABLED: ${COPILOT_ENABLED:-false}
+  LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai/}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_MODEL: ${LLM_MODEL:-}
+
+services:
+  postgres:
+    image: ${POSTGIS_IMAGE:-postgis/postgis:17-3.5}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dispatch_owner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:-dispatch_prod}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
+      DB_COPILOT_RO_PASSWORD: ${DB_COPILOT_RO_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # AOF so delayed jobs and live state survive a restart; Postgres stays the source of truth (rebuildRiderState).
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: { context: ., dockerfile: apps/server/Dockerfile }
+    image: dispatch-server:${RELEASE:-latest}
+    command: ['npm', 'run', 'start:migrate']
+    environment: *server-env
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  api:
+    image: dispatch-server:${RELEASE:-latest}
+    restart: unless-stopped
+    environment: *server-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  worker:
+    image: dispatch-server:${RELEASE:-latest}
+    restart: unless-stopped
+    command: ['npm', 'run', 'start:worker']
+    environment: *server-env
+    # SIGTERM → stop taking jobs, finish in-flight work (backend.md); give it time before SIGKILL.
+    stop_grace_period: 30s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  ml:
+    build: ./services/ml
+    image: dispatch-ml:${RELEASE:-latest}
+    restart: unless-stopped
+    environment:
+      ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN:?}
+      ML_MODELS_DIR: /srv/models
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_SIM_MOVEMENT: ${VITE_SIM_MOVEMENT:-false}
+    image: dispatch-web:${RELEASE:-latest}
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    ports: ['80:80', '443:443', '443:443/udp']
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+
+  # Nightly logical backup (pg_dump custom format) into ./backups, keeping BACKUP_KEEP_DAYS days of dumps.
+  # Copy ./backups off the VM as well (RUNBOOK §4).
+  backup:
+    image: ${POSTGIS_IMAGE:-postgis/postgis:17-3.5}
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-dispatch_owner}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      PGDATABASE: ${POSTGRES_DB:-dispatch_prod}
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-7}
+    volumes: ['./backups:/backups']
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        while true; do
+          f=/backups/$$PGDATABASE-$$(date -u +%Y%m%dT%H%M%SZ).dump
+          pg_dump -Fc -f "$$f.partial" && mv "$$f.partial" "$$f" && echo "backup ok: $$f"
+          find /backups -name '*.dump' -mtime +$$KEEP_DAYS -delete
+          sleep 86400
+        done
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:

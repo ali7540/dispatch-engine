@@ -38,3 +38,7 @@ CLAUDE.local.md
 .transfer/
 apps/web/e2e/.fixture.json
 apps/web/e2e/.logins.json
+
+# production (docker-compose.prod.yml)
+.env.production
+backups/
