@@ -64,7 +64,9 @@ export function createCopilotService(deps: AppDeps) {
         { bucket: 'copilot-min', limit: cfg().copilotUserPerMin, windowSec: 60 },
         userId,
       );
-    } catch {
+    } catch (err) {
+      // Only the limiter's own verdict becomes a budget error; a Redis failure must stay a 500 (E021).
+      if (!(err instanceof AppError) || err.code !== 'RATE_LIMITED') throw err;
       throw new AppError('COPILOT_BUDGET_EXCEEDED', `Copilot limit: ${cfg().copilotUserPerMin} questions per minute`);
     }
     const n = await redis.incr(keys.copilotUserDay(userId, day));

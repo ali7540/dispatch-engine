@@ -18,6 +18,17 @@ Every bug found or fixed goes here (use `/fix-bug`). Newest at the top. An empty
 
 ## Entries
 
+### E021: Copilot reported "budget exceeded" when Redis failed
+- Date: 2026-12-06 · Task: R4 · Area: copilot
+- Symptom: found in review R4: `enforceBudgets` wrapped the per-minute limiter in a bare `catch {}`, so any error (Redis loading, connection lost) became `429 COPILOT_BUDGET_EXCEEDED`. Ops would be told to wait instead of seeing an outage, and the 500 was never logged.
+- Exact error: `copilot.test.ts > regression: E021 …` against the old code: `expected 429 to be 500`.
+- Reproduction: make EVALSHA fail for the `copilot-min` bucket, then `POST /ops/copilot/chat`.
+- Hypotheses: 1) catch-all mapping (confirmed by reading `copilot/service.ts`).
+- Root cause: error swallowed and remapped without checking its type (coding-style: never swallow errors).
+- Fix: only `AppError` with code `RATE_LIMITED` becomes `COPILOT_BUDGET_EXCEEDED`; anything else is rethrown (500, logged by the error middleware).
+- Regression test: `copilot.test.ts > regression: E021 a Redis failure in the per-minute limiter is a 500, not "budget exceeded"`.
+- Lesson: a `catch` that maps errors must check which error it caught.
+
 ### E020: Periodic worker jobs and the API alert relay ran once per instance (duplicate alerts with N instances)
 - Date: 2026-12-06 · Task: T36 · Area: infra
 - Symptom: none visible with one API and one worker; review findings R2 #8 (sweeper in every worker) and R3 #2 (alert relay in every API, emitting through the Redis adapter, so each alert reached ops N times).

@@ -502,7 +502,7 @@ Status marks: `[ ]` not started · `[~]` code complete, awaiting verification ru
 - **Evidence (so far):** README rewritten (pitch, Mermaid architecture, features, run steps, results with sources, honest limitations, what's next); `docs/DEMO_SCRIPT.md` with live steps + the automated test for each of DEMO-1..8. AC2 every README number → source: compare table → `reports/compare-dinner-spike-5seeds.md` (+ batching → `compare-dinner-spike-5seeds-batching.md`); dispatch p50/p95/p99, ingest 1,450 req/s / p95 239 ms → `reports/load-2026-12-06.md`; 60 fps / 16.8 ms → PROGRESS Metrics (T27); 2.2 ms analytics → `reports/T28-analytics-explain.md`; ETA 120.9→57.0 s (−52.9 %), demand WAPE 41.8→18.5 % (−55.8 %) → `evals/ml/results.md`; 32/32 gold facts reachable → `make eval-copilot EVAL_DRY_RUN=1` (T34); 426 tests / 7 e2e / Lighthouse 100 / 61 routes / npm audit 0 → `make check`, `make test-e2e`, T23, T36 evidence. Not measured and said so: commit→socket push p95, copilot accuracy/safety. Also: stale BullMQ statements fixed in ARCHITECTURE/DISPATCH_ENGINE/TESTING; ops rider drawer gained **Suspend rider** (audited, `apps/web/test/ops.test.tsx > rider drawer (T36)`) so DEMO-5's ops path works in the UI.
 
 ### R4: Phase 4 review, pre-deploy (T30–T37)
-- [ ] Done
+- [x] Done 2026-12-06 (`reports/CHECKPOINT_R4.md`, `reports/REVIEW_T30-T37.md`): no High; 3 Medium (pip-audit not run → Q5; ingest target re-measure → T38; copilot unmeasured → Q4, keep it disabled publicly), 7 Low (1 fixed in the review: E021 Redis failure reported as copilot budget exceeded).
 - `/prepare-checkpoint R4` → `reports/REVIEW_T30-T37.md`. Deployment starts only after High findings are fixed.
 
 ### T38: 👤 Deployment

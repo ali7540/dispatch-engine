@@ -305,6 +305,21 @@ describe('limits and failures (AC4)', () => {
     expect(res.body.error.code).toBe('COPILOT_BUDGET_EXCEEDED');
   });
 
+  it('regression: E021 a Redis failure in the per-minute limiter is a 500, not "budget exceeded"', async () => {
+    const ops = await makeUser(t, 'ops');
+    const redis = t.deps.redis as unknown as { evalsha: (...a: unknown[]) => Promise<unknown> };
+    const original = redis.evalsha.bind(redis);
+    redis.evalsha = (...a: unknown[]) =>
+      String(a[2]).includes('copilot-min') ? Promise.reject(new Error('LOADING Redis is loading')) : original(...a);
+    try {
+      const res = await chat(ops, 'hi');
+      expect(res.status).toBe(500);
+      expect(res.body.error.code).toBe('INTERNAL');
+    } finally {
+      redis.evalsha = original;
+    }
+  });
+
   it('LLM error → 503 DEPENDENCY_UNAVAILABLE; copilot disabled → 503; customer 403; empty message 400', async () => {
     const ops = await makeUser(t, 'ops');
     llm.script('fail');
